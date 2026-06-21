@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# =============================================================
+#  build.sh - compila o projeto sem depender de CMake.
+#
+#  Gera dois binarios em build/:
+#    - core_demo.exe : smoke test do nucleo C (38 checks)
+#    - hotel_sim.exe : simulacao por eventos discretos (console)
+#
+#  IMPORTANTE (Windows/MSYS2): linkamos a camada C++ de forma ESTATICA
+#  (-static-libstdc++) para evitar que o loader pegue um libstdc++-6.dll
+#  incompativel (ex.: o do Git Bash) e cause SIGSEGV em tempo de execucao.
+#
+#  Uso:  bash build.sh        (a partir da raiz do projeto)
+# =============================================================
+set -e
+cd "$(dirname "$0")"
+mkdir -p build
+
+CFLAGS="-std=c11 -Wall -Wextra -O2"
+CXXFLAGS="-std=c++17 -Wall -Wextra -O2 -I src"
+
+CORE_SRC="src/core/common.c src/core/task.c src/core/employee.c src/core/heap.c \
+  src/core/hash_table.c src/core/cuckoo_hash.c src/core/avl_tree.c \
+  src/core/linear_index.c src/core/union_find.c src/core/naive_components.c \
+  src/core/kdtree.c src/core/bruteforce_nn.c"
+
+echo ">> compilando objetos do nucleo C..."
+# shellcheck disable=SC2086
+gcc $CFLAGS -c $CORE_SRC
+mv ./*.o build/
+
+echo ">> smoke test do nucleo (core_demo)..."
+# shellcheck disable=SC2086
+gcc $CFLAGS build/*.o tests/core_demo.c -o build/core_demo.exe -lm
+
+echo ">> simulacao (hotel_sim)..."
+# shellcheck disable=SC2086
+g++ $CXXFLAGS -static -static-libgcc -static-libstdc++ \
+  src/main.cpp \
+  src/engine/config_loader.cpp src/engine/data_generator.cpp \
+  src/engine/assignment_engine.cpp \
+  src/analytics/statistics.cpp src/analytics/outlier_detector.cpp \
+  build/*.o -o build/hotel_sim.exe -lm
+
+echo ">> benchmark (benchmark)..."
+# shellcheck disable=SC2086
+g++ $CXXFLAGS -static -static-libgcc -static-libstdc++ \
+  src/benchmark/benchmark_main.cpp src/benchmark/benchmark_runner.cpp \
+  src/engine/config_loader.cpp \
+  build/*.o -o build/benchmark.exe -lm
+
+echo ">> testes de restricao (restriction_tests)..."
+# shellcheck disable=SC2086
+g++ $CXXFLAGS -static -static-libgcc -static-libstdc++ \
+  src/benchmark/restriction_tests.cpp \
+  src/engine/config_loader.cpp src/engine/data_generator.cpp \
+  src/engine/assignment_engine.cpp src/engine/data_treatment.cpp \
+  build/*.o -o build/restriction_tests.exe -lm
+
+echo ">> dashboard (interface de console)..."
+# shellcheck disable=SC2086
+g++ $CXXFLAGS -static -static-libgcc -static-libstdc++ \
+  src/gui/console_dashboard.cpp \
+  src/engine/config_loader.cpp src/engine/data_generator.cpp \
+  src/engine/assignment_engine.cpp \
+  build/*.o -o build/dashboard.exe -lm
+
+echo ">> OK. Binarios em build/. Rode:"
+echo "     ./build/core_demo.exe                    # smoke test do nucleo"
+echo "     ./build/hotel_sim.exe                    # simulacao (a partir da raiz)"
+echo "     ./build/benchmark.exe                    # benchmarks -> data/benchmark_results.csv"
+echo "     ./build/restriction_tests.exe            # os 5 testes de restricao"
+echo "     ./build/dashboard.exe                    # painel em tempo real (q=sair)"
