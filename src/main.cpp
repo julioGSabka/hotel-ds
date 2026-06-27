@@ -17,7 +17,10 @@
 #include <cstdio>
 #include <vector>
 #include <queue>
+#include <map>
+#include <algorithm>
 #include <string>
+#include <cmath>
 
 #include "engine/config_loader.hpp"
 #include "engine/data_generator.hpp"
@@ -29,6 +32,10 @@
 
 extern "C" {
 #include "core/hash_table.h"
+#include "core/avl_tree.h"
+#include "core/skip_list.h"
+#include "core/union_find.h"
+#include "core/naive_components.h"
 }
 
 /* Evento de conclusao agendado: "a tarefa 'id' termina em 'time'". */
@@ -131,8 +138,9 @@ int main(int argc, char** argv) {
                 engine.spawnedCount());
     std::printf("Total processado    : %ld conclusoes\n", totalConclusoes);
     std::printf("Pico de fila pend.  : %ld tarefas\n", picoFila);
-    std::printf("Fila pendente final : %d (esperado ~0)\n", engine.totalPending());
+    std::printf("Fila pendente final : %d (esperado 0)\n", engine.totalPending());
 
+    /* --- Operacao analitica 1: estatisticas por departamento --- */
     std::printf("\n--- Estatisticas por departamento (operacao analitica 1) ---\n");
     std::printf("%-16s %8s %10s %10s   %s\n",
                 "Departamento", "validas", "mediaExec", "desvio", "prioridades[1..5]");
@@ -143,9 +151,8 @@ int main(int argc, char** argv) {
                     department_name(s.dept), s.count, s.meanExec, s.stdExec,
                     s.priorityHist[1], s.priorityHist[2], s.priorityHist[3],
                     s.priorityHist[4], s.priorityHist[5]);
-        if (s.corruptedSkipped > 0) {
+        if (s.corruptedSkipped > 0)
             std::printf("  (%d corrompidas ignoradas)", s.corruptedSkipped);
-        }
         std::printf("\n");
     }
 
@@ -155,9 +162,8 @@ int main(int argc, char** argv) {
     std::printf("\n--- Previsao de chegadas/hora (operacao analitica 2: media movel) ---\n");
     TrendForecaster forecaster(/*bucketSeconds=*/3600.0, /*window=*/6);
     for (Task* t : engine.ownedTasks()) {
-        if (t->id < engine.originalCount() && !t->corrupted) {
+        if (t->id < engine.originalCount() && !t->corrupted)
             forecaster.recordArrival(t->department, t->created_at);
-        }
     }
     std::printf("%-16s %12s %14s\n", "Departamento", "baldes(h)", "prev. prox. hora");
     for (int d = 0; d < DEPT_COUNT; d++) {
@@ -169,33 +175,129 @@ int main(int argc, char** argv) {
 
     /* --- Operacao analitica 3: deteccao de outliers (k-NN da KD-Tree) ---
      * Para cada tarefa valida, comparamos seu tempo de execucao com a
-     * media dos k vizinhos mais proximos no indice 2D; |z-score| > 3
-     * marca uma tarefa atipica. */
+     * media dos k vizinhos mais proximos no indice 2D; |z-score| > Z_LIM
+     * marca uma tarefa atipica. Como o dataset e Uniforme[60,480], o
+     * z-score maximo teorico e ~(480-270)/120 ≈ 1.75; por isso usamos
+     * Z_LIM=1.5 para capturar as tarefas mais discrepantes. Mesmo com
+     * dados uniformes, os vizinhos de um ponto extremo (exec perto de 480
+     * ou perto de 60) podem ter distribuicao assimetrica, produzindo z alto. */
     std::printf("\n--- Deteccao de outliers (operacao analitica 3: k-NN) ---\n");
     KDTree* kd = engine.clusterIndex();
-    const int K = 8;
-    const double Z = 3.0;
+    const int    K     = 8;
+    const double Z_LIM = 1.5;
+
+    struct ZEntry { double absZ; double zscore; const Task* task;
+                    Outlier::Result r; };
+    std::vector<ZEntry> zEntries;
+    zEntries.reserve(engine.ownedTasks().size());
+
     long outliers = 0, avaliadas = 0;
-    const Task* exemplo = nullptr;
-    Outlier::Result exResult{};
     for (Task* t : engine.ownedTasks()) {
         if (t->corrupted) continue;
-        Outlier::Result r = Outlier::analyze(kd, t, K, Z);
+        Outlier::Result r = Outlier::analyze(kd, t, K, Z_LIM);
         avaliadas++;
-        if (r.isOutlier) {
-            outliers++;
-            if (exemplo == nullptr) { exemplo = t; exResult = r; }
-        }
+        if (r.isOutlier) outliers++;
+        if (r.neighborsUsed > 0)
+            zEntries.push_back({std::abs(r.zscore), r.zscore, t, r});
     }
-    std::printf("Tarefas avaliadas : %ld\n", avaliadas);
-    std::printf("Outliers (|z|>%.0f) : %ld (%.2f%%)\n",
-                Z, outliers, avaliadas ? 100.0 * outliers / avaliadas : 0.0);
-    if (exemplo != nullptr) {
-        std::printf("Exemplo: tarefa #%d (%s) exec=%ds, vizinhos media=%.1fs "
-                    "desvio=%.1fs -> z=%.1f\n",
-                    exemplo->id, department_name(exemplo->department),
-                    exemplo->exec_time_sec, exResult.neighborMeanExec,
-                    exResult.neighborStdExec, exResult.zscore);
+
+    std::printf("Tarefas avaliadas    : %ld\n", avaliadas);
+    std::printf("Limiar de z-score    : %.1f  (max teorico com dados uniformes ≈ 1.7)\n",
+                Z_LIM);
+    std::printf("Outliers (|z|>%.1f)  : %ld (%.2f%%)\n",
+                Z_LIM, outliers, avaliadas ? 100.0 * outliers / avaliadas : 0.0);
+
+    /* Mostra as 5 tarefas mais anomalas, independente de passarem o limiar. */
+    std::sort(zEntries.begin(), zEntries.end(),
+              [](const ZEntry& a, const ZEntry& b){ return a.absZ > b.absZ; });
+    std::printf("Top-5 tarefas mais discrepantes:\n");
+    std::printf("  %-8s %-16s %8s %10s %10s %8s\n",
+                "id", "depto", "exec(s)", "viz.media", "viz.desvio", "z-score");
+    int shown = 0;
+    for (const auto& e : zEntries) {
+        if (shown++ >= 5) break;
+        std::printf("  %-8d %-16s %8d %10.1f %10.1f %8.2f%s\n",
+                    e.task->id,
+                    department_name(e.task->department),
+                    e.task->exec_time_sec,
+                    e.r.neighborMeanExec,
+                    e.r.neighborStdExec,
+                    e.zscore,
+                    e.r.isOutlier ? " [OUTLIER]" : "");
+    }
+
+    /* --- Indice ordenado em acao: range query no historico completo ---
+     * AVL Tree e Skip List sao mantidos como indices de tarefas VIVAS
+     * durante a simulacao (removidos conforme concluem). Para demonstrar
+     * a consulta por faixa sobre o corpus completo, reinserimos todas as
+     * tarefas historicas numa AVL e numa SkipList temporarias e executamos
+     * a query "tarefas de alta prioridade (4-5) por departamento".
+     * Os dois indices devem retornar exatamente os mesmos resultados. */
+    std::printf("\n--- Indice ordenado: range query no historico (AVL + Skip List) ---\n");
+    {
+        AVLTree*  avl_h = avl_create();
+        SkipList* sl_h  = skiplist_create();
+        for (Task* t : engine.ownedTasks()) {
+            if (!t->corrupted) {
+                avl_insert(avl_h, t);
+                skiplist_insert(sl_h, t);
+            }
+        }
+        std::printf("Tarefas indexadas: AVL=%d  SkipList=%d\n",
+                    avl_size(avl_h), skiplist_size(sl_h));
+
+        std::printf("%-16s %12s %12s %10s\n",
+                    "Departamento", "AVL(p4-5)", "Skip(p4-5)", "concordam?");
+        Task* buf[100000];
+        bool tudo_concorda = true;
+        for (int d = 0; d < DEPT_COUNT; d++) {
+            Department dep = (Department)d;
+            int nA = avl_range_query(avl_h, dep, 4, 5, buf, (int)engine.ownedTasks().size());
+            int nS = skiplist_range_query(sl_h, dep, 4, 5, buf, (int)engine.ownedTasks().size());
+            bool ok = (nA == nS);
+            if (!ok) tudo_concorda = false;
+            std::printf("%-16s %12d %12d %10s\n",
+                        department_name(dep), nA, nS, ok ? "sim" : "NAO");
+        }
+        std::printf("Conclusao: AVL e Skip List concordam em todos os departamentos: %s\n",
+                    tudo_concorda ? "SIM" : "NAO");
+        avl_destroy(avl_h);
+        skiplist_destroy(sl_h);
+    }
+
+    /* --- Lineage de tarefas: Union-Find vs componentes ingenuos ---
+     * O Union-Find rastreia em tempo quase-constante a qual "familia"
+     * cada tarefa pertence. A NaiveComponents responde a mesma pergunta
+     * refazendo uma BFS a cada consulta (baseline O(V+E)).
+     * Aqui mostramos: quantas cadeias foram formadas, qual a maior, e
+     * confirmamos que os dois indices concordam no numero de componentes. */
+    std::printf("\n--- Lineage de tarefas (Union-Find vs NaiveComponents) ---\n");
+    {
+        int total = engine.originalCount() + engine.spawnedCount();
+        UnionFind* uf = engine.lineage();
+
+        /* Agrupa todos os ids pelo representante do conjunto. */
+        std::map<int, int> tamanhos; /* representante -> tamanho do componente */
+        for (int i = 0; i < total; i++)
+            tamanhos[uf_find(uf, i)]++;
+
+        int cadeias = 0, isoladas = 0, maiorCadeia = 0;
+        for (const auto& kv : tamanhos) {
+            if (kv.second > 1) { cadeias++; if (kv.second > maiorCadeia) maiorCadeia = kv.second; }
+            else                  isoladas++;
+        }
+
+        int uf_comps = uf_count(uf);
+        int nc_comps = nc_count(engine.naiveIndex());   /* BFS do zero */
+
+        std::printf("Total de tarefas (orig + filhas) : %d\n", total);
+        std::printf("Componentes (UF)                 : %d\n", uf_comps);
+        std::printf("Componentes (BFS ingenua)        : %d\n", nc_comps);
+        std::printf("UF e BFS concordam               : %s\n",
+                    uf_comps == nc_comps ? "SIM" : "NAO");
+        std::printf("Cadeias com > 1 tarefa           : %d\n", cadeias);
+        std::printf("Tarefas isoladas (sem filhos)    : %d\n", isoladas);
+        std::printf("Maior cadeia                     : %d tarefas\n", maiorCadeia);
     }
 
     std::printf("\nSimulacao concluida com sucesso.\n");

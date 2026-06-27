@@ -117,11 +117,12 @@ public:
                     Task** out, int maxOut) const;
 
     /* --- acessores p/ o loop de simulacao, estatisticas e benchmark --- */
-    HashTable* taskIndex() const { return hash_; }
-    AVLTree*   orderedIndex() const { return avl_; }
-    SkipList*  skipListIndex() const { return sl_; }
-    KDTree*    clusterIndex() const { return kd_; }
-    UnionFind* lineage() const { return uf_; }
+    HashTable*       taskIndex()    const { return hash_; }
+    AVLTree*         orderedIndex() const { return avl_; }
+    SkipList*        skipListIndex() const { return sl_; }
+    KDTree*          clusterIndex() const { return kd_; }
+    UnionFind*       lineage()      const { return uf_; }
+    NaiveComponents* naiveIndex()   const { return naive_; }
 
     int pendingCount(Department d) const { return heap_size(heaps_[d]); }
     int totalPending() const;
