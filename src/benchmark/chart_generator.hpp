@@ -53,6 +53,7 @@ struct RestrictionChartData {
 
     /* R21 - Algoritmica */
     double r21_avl_ms    = 0.0;
+    double r21_skip_ms   = 0.0;
     double r21_linear_ms = 0.0;
     int    r21_n         = 0;
     int    r21_q         = 0;

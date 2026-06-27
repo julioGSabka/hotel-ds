@@ -9,6 +9,7 @@ extern "C" {
 #include "../core/hash_table.h"
 #include "../core/cuckoo_hash.h"
 #include "../core/avl_tree.h"
+#include "../core/skip_list.h"
 #include "../core/linear_index.h"
 #include "../core/union_find.h"
 #include "../core/naive_components.h"
@@ -149,6 +150,26 @@ void BenchmarkRunner::benchRange(int n, int q, std::vector<BenchmarkRow>& out,
     linear_destroy(lin);
     double mem_lin = (double)n * 24.0 / 1024.0;  /* ~24 B/slot (id + dept + prio + ptr) */
     emite(out, "range", "linear_index", "ingenua", n, q, b_lin, rm_lin, qy_lin, mem_lin, 0.0);
+
+    /* Skip List — O(log n) esperado, ideia base diferente da AVL */
+    SkipList* sl = skiplist_create();
+    t0 = Clock::now();
+    for (int i = 0; i < n; i++) skiplist_insert(sl, pool[i]);
+    double b_sl = ms_desde(t0);
+    t0 = Clock::now();
+    for (int k = 0; k < q; k++) {
+        int got = skiplist_range_query(sl, (Department)deptD(rng_), 3, 5, buf.data(), n);
+        g_sink += got;
+    }
+    double qy_sl = ms_desde(t0);
+    t0 = Clock::now();
+    for (int i = 0; i < n; i++)
+        skiplist_remove(sl, pool[i]->department, pool[i]->priority,
+                        pool[i]->created_at, pool[i]->id);
+    double rm_sl = ms_desde(t0);
+    skiplist_destroy(sl);
+    double mem_sl = (double)n * 52.0 / 1024.0; /* ~52 B/no: 36B base + 2 ptrs medio x 8B */
+    emite(out, "range", "skip_list", "avancada", n, q, b_sl, rm_sl, qy_sl, mem_sl, 0.0);
 }
 
 /* ---------- connectivity: union_find vs naive_components ---------- */

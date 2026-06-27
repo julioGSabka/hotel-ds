@@ -21,8 +21,8 @@ CXXFLAGS="-std=c++17 -Wall -Wextra -O2 -I src"
 
 CORE_SRC="src/core/common.c src/core/task.c src/core/employee.c src/core/heap.c \
   src/core/hash_table.c src/core/cuckoo_hash.c src/core/avl_tree.c \
-  src/core/linear_index.c src/core/union_find.c src/core/naive_components.c \
-  src/core/kdtree.c src/core/bruteforce_nn.c"
+  src/core/skip_list.c src/core/linear_index.c src/core/union_find.c \
+  src/core/naive_components.c src/core/kdtree.c src/core/bruteforce_nn.c"
 
 echo ">> compilando objetos do nucleo C..."
 # shellcheck disable=SC2086

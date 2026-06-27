@@ -422,6 +422,14 @@ static void testeR21_algoritmica(const ConfigLoader& cfg, RestrictionChartData& 
         somaA += engine.rangeQuery(consultas[(size_t)k], 3, 5, buf.data(), N);
     double tAvl = ms_desde(t0);
 
+    /* Indice oficial = Skip List (probabilistico O(log n) esperado). */
+    engine.setUseSkipIndex(true);
+    t0 = Clock::now();
+    long somaSL = 0;
+    for (int k = 0; k < Q; k++)
+        somaSL += engine.rangeQuery(consultas[(size_t)k], 3, 5, buf.data(), N);
+    double tSkip = ms_desde(t0);
+
     /* Indice oficial = linear ingenuo (R21 ligada). */
     engine.setUseNaiveIndex(true);
     t0 = Clock::now();
@@ -431,14 +439,17 @@ static void testeR21_algoritmica(const ConfigLoader& cfg, RestrictionChartData& 
     double tLin = ms_desde(t0);
 
     cd.r21_avl_ms    = tAvl;
+    cd.r21_skip_ms   = tSkip;
     cd.r21_linear_ms = tLin;
     cd.r21_n         = N;
     cd.r21_q         = Q;
 
     std::printf("Tarefas indexadas      : %d | consultas por faixa: %d\n", N, Q);
-    std::printf("AVL    (R21 off): %.2f ms total, %.4f ms/consulta\n", tAvl, tAvl / Q);
-    std::printf("Linear (R21 on) : %.2f ms total, %.4f ms/consulta\n", tLin, tLin / Q);
-    std::printf("Resultados identicos (somatorio): AVL=%ld, linear=%ld\n", somaA, somaB);
+    std::printf("AVL    (R21 off)  : %.2f ms total, %.4f ms/consulta\n", tAvl,  tAvl  / Q);
+    std::printf("SkipList          : %.2f ms total, %.4f ms/consulta\n", tSkip, tSkip / Q);
+    std::printf("Linear (R21 on)   : %.2f ms total, %.4f ms/consulta\n", tLin,  tLin  / Q);
+    std::printf("Resultados identicos (somatorio): AVL=%ld, SkipList=%ld, linear=%ld\n",
+                somaA, somaSL, somaB);
     std::printf("Efeito: trocar O(log n) pela busca O(n) deixa as MESMAS consultas\n"
                 "        ~%.1fx mais lentas - a degradacao estrutural exigida por R21.\n",
                 (tAvl > 0) ? tLin / tAvl : 0.0);

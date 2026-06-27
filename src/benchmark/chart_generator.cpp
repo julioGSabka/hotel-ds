@@ -14,6 +14,7 @@
 #include <cstring>
 #include <sstream>
 #include <map>
+#include <vector>
 #include <algorithm>
 #include <filesystem>
 
@@ -21,26 +22,30 @@ namespace fs = std::filesystem;
 
 /* ---- estruturas auxiliares ---- */
 
-struct PairPoint {
-    int    n;
-    double s1_insert, s1_remove, s1_query, s1_us, s1_mem, s1_coll;
-    double s2_insert, s2_remove, s2_query, s2_us, s2_mem, s2_coll;
+struct MetricPoint {
+    double insert_ms = 0, remove_ms = 0, query_ms = 0;
+    double us = 0, mem = 0, coll = 0;
 };
 
-/* Estrutura "avancada" e "ingenua" de cada par (lookup: ambas avancadas). */
-static const std::map<std::string,
-                      std::pair<std::string, std::string>> PAIR_STRUCTS = {
-    {"lookup",       {"hash_table",      "cuckoo_hash"}},
-    {"range",        {"avl_tree",        "linear_index"}},
-    {"connectivity", {"union_find",      "naive_components"}},
-    {"nearest",      {"kdtree",          "bruteforce_nn"}},
-    {"findmax",      {"heap",            "linear_scan"}},
+struct StructsAtN {
+    int n = 0;
+    std::vector<MetricPoint> m; /* m[i] = metricas de PAIR_STRUCTS[pair][i] */
 };
 
-/* Complexidade teorica (1=O(1), 2=O(log n), 3=O(n), 6=O(sqrt n)). */
-static const std::map<std::string, std::pair<int,int>> COMPLEXITY = {
+/* Estruturas de cada par (ordem: avancada, [extra], ingenua). */
+static const std::map<std::string, std::vector<std::string>> PAIR_STRUCTS = {
+    {"lookup",       {"hash_table",  "cuckoo_hash"}},
+    {"range",        {"avl_tree",    "skip_list",    "linear_index"}},
+    {"connectivity", {"union_find",  "naive_components"}},
+    {"nearest",      {"kdtree",      "bruteforce_nn"}},
+    {"findmax",      {"heap",        "linear_scan"}},
+};
+
+/* Complexidade teorica por estrutura (mesmo indice que PAIR_STRUCTS).
+ * 1=O(1), 2=O(log n), 3=O(n), 6=O(sqrt n). */
+static const std::map<std::string, std::vector<int>> COMPLEXITY = {
     {"lookup",       {1, 1}},
-    {"range",        {2, 3}},
+    {"range",        {2, 2, 3}},
     {"connectivity", {1, 3}},
     {"nearest",      {6, 3}},
     {"findmax",      {2, 3}},
@@ -89,38 +94,42 @@ bool ChartGenerator::gnuplot(const std::string& script) const {
     return ret == 0;
 }
 
-/* ---- extrai pontos ordenados por n para um par ---- */
-static std::vector<PairPoint> extractPair(const std::string& pair,
-                                          const std::vector<BenchmarkRow>& rows) {
+/* ---- extrai pontos ordenados por n para um par (N estruturas) ---- */
+static std::vector<StructsAtN> extractStructs(const std::string& pair,
+                                              const std::vector<BenchmarkRow>& rows) {
     auto it = PAIR_STRUCTS.find(pair);
     if (it == PAIR_STRUCTS.end()) return {};
-    const std::string& s1 = it->second.first;
-    const std::string& s2 = it->second.second;
+    const auto& structs = it->second;
+    size_t S = structs.size();
 
-    std::map<int, PairPoint> byN;
+    std::map<std::string, size_t> idx;
+    for (size_t i = 0; i < S; i++) idx[structs[i]] = i;
+
+    std::map<int, StructsAtN> byN;
     for (const auto& r : rows) {
         if (r.pair != pair) continue;
-        PairPoint& pt = byN[r.n];
+        auto sit = idx.find(r.structure);
+        if (sit == idx.end()) continue;
+
+        StructsAtN& pt = byN[r.n];
         pt.n = r.n;
-        if (r.structure == s1) {
-            pt.s1_insert = r.insert_ms;
-            pt.s1_remove = r.remove_ms;
-            pt.s1_query  = r.query_ms;
-            pt.s1_us     = r.query_us_op;
-            pt.s1_mem    = r.memory_kb;
-            pt.s1_coll   = r.collision_rate;
-        } else if (r.structure == s2) {
-            pt.s2_insert = r.insert_ms;
-            pt.s2_remove = r.remove_ms;
-            pt.s2_query  = r.query_ms;
-            pt.s2_us     = r.query_us_op;
-            pt.s2_mem    = r.memory_kb;
-            pt.s2_coll   = r.collision_rate;
-        }
+        if (pt.m.size() < S) pt.m.resize(S);
+
+        MetricPoint& mp = pt.m[sit->second];
+        mp.insert_ms = r.insert_ms;
+        mp.remove_ms = r.remove_ms;
+        mp.query_ms  = r.query_ms;
+        mp.us        = r.query_us_op;
+        mp.mem       = r.memory_kb;
+        mp.coll      = r.collision_rate;
     }
-    std::vector<PairPoint> pts;
+
+    std::vector<StructsAtN> pts;
     pts.reserve(byN.size());
-    for (auto& kv : byN) pts.push_back(kv.second);
+    for (auto& kv : byN) {
+        if (kv.second.m.size() < S) kv.second.m.resize(S);
+        pts.push_back(std::move(kv.second));
+    }
     return pts;
 }
 
@@ -129,36 +138,55 @@ static std::vector<PairPoint> extractPair(const std::string& pair,
  * ============================================================ */
 void ChartGenerator::chartTempo(const std::string& pair,
                                 const std::vector<BenchmarkRow>& rows) const {
-    auto pts = extractPair(pair, rows);
+    auto it = PAIR_STRUCTS.find(pair);
+    if (it == PAIR_STRUCTS.end()) return;
+    const auto& structs = it->second;
+    int S = (int)structs.size();
+
+    auto pts = extractStructs(pair, rows);
     if (pts.empty()) return;
 
-    auto it = PAIR_STRUCTS.find(pair);
-    const std::string& s1 = it->second.first;
-    const std::string& s2 = it->second.second;
-
     std::ostringstream oss;
-    oss << "$D << EOD\n";
-    oss << "# n s1_ins s1_qry s1_rm s2_ins s2_qry s2_rm\n";
-    for (const auto& pt : pts)
-        oss << pt.n << " " << pt.s1_insert << " " << pt.s1_query << " " << pt.s1_remove
-            << " " << pt.s2_insert << " " << pt.s2_query << " " << pt.s2_remove << "\n";
+    oss << "$D << EOD\n# n";
+    for (const auto& s : structs)
+        oss << " " << s << "_ins " << s << "_qry " << s << "_rm";
+    oss << "\n";
+    for (const auto& pt : pts) {
+        oss << pt.n;
+        for (int i = 0; i < S; i++) {
+            const MetricPoint& m = (i < (int)pt.m.size()) ? pt.m[i] : MetricPoint{};
+            oss << " " << m.insert_ms << " " << m.query_ms << " " << m.remove_ms;
+        }
+        oss << "\n";
+    }
     oss << "EOD\n";
 
-    std::string title = pair + " - Insercao, Consulta e Remocao";
-    oss << "set terminal png size 920,540 enhanced font \"Arial,10\"\n"
+    static const int colors[] = {1, 2, 3, 4};
+    static const int ptsym[]  = {7, 5, 9, 11};
+
+    oss << "set terminal png size 960,540 enhanced font \"Arial,10\"\n"
         << "set output \"" << p("bench_" + pair + "_tempo.png") << "\"\n"
-        << "set title \"" << title << "\"\n"
+        << "set title \"" << pair << " - Insercao, Consulta e Remocao\"\n"
         << "set xlabel \"n (tamanho do dataset)\"\n"
         << "set ylabel \"Tempo (ms)\"\n"
         << "set grid\n"
         << "set key outside right top font \",9\"\n"
         << "set style data linespoints\n"
-        << "plot $D using 1:2 title \"" << s1 << " insert\" lw 2 pt 7 lc 1, \\\n"
-        << "     $D using 1:3 title \"" << s1 << " query\"  lw 2 pt 7 lc 1 dt 2, \\\n"
-        << "     $D using 1:4 title \"" << s1 << " remove\" lw 2 pt 7 lc 1 dt 3, \\\n"
-        << "     $D using 1:5 title \"" << s2 << " insert\" lw 2 pt 5 lc 2, \\\n"
-        << "     $D using 1:6 title \"" << s2 << " query\"  lw 2 pt 5 lc 2 dt 2, \\\n"
-        << "     $D using 1:7 title \"" << s2 << " remove\" lw 2 pt 5 lc 2 dt 3\n";
+        << "plot ";
+
+    for (int i = 0; i < S; i++) {
+        int col_ins = 2 + i * 3;
+        int col_qry = col_ins + 1;
+        int col_rm  = col_ins + 2;
+        int lc = colors[i % 4];
+        int pt = ptsym[i % 4];
+        const std::string& s = structs[i];
+        if (i > 0) oss << ", \\\n     ";
+        oss << "$D using 1:" << col_ins << " title \"" << s << " insert\" lw 2 pt " << pt << " lc " << lc
+            << ", \\\n     $D using 1:" << col_qry << " title \"" << s << " query\"  lw 2 pt " << pt << " lc " << lc << " dt 2"
+            << ", \\\n     $D using 1:" << col_rm  << " title \"" << s << " remove\" lw 2 pt " << pt << " lc " << lc << " dt 3";
+    }
+    oss << "\n";
 
     gnuplot(oss.str());
     std::printf("  [chart] bench_%s_tempo.png\n", pair.c_str());
@@ -169,48 +197,67 @@ void ChartGenerator::chartTempo(const std::string& pair,
  * ============================================================ */
 void ChartGenerator::chartMicros(const std::string& pair,
                                  const std::vector<BenchmarkRow>& rows) const {
-    auto pts = extractPair(pair, rows);
-    if (pts.empty()) return;
-
     auto it = PAIR_STRUCTS.find(pair);
-    const std::string& s1 = it->second.first;
-    const std::string& s2 = it->second.second;
+    if (it == PAIR_STRUCTS.end()) return;
+    const auto& structs = it->second;
+    int S = (int)structs.size();
 
     auto cit = COMPLEXITY.find(pair);
-    int c1 = (cit != COMPLEXITY.end()) ? cit->second.first  : 3;
-    int c2 = (cit != COMPLEXITY.end()) ? cit->second.second : 3;
+    std::vector<int> comps = (cit != COMPLEXITY.end()) ? cit->second
+                                                       : std::vector<int>(S, 3);
 
-    /* Normaliza referencia teorica ao primeiro ponto medido. */
+    auto pts = extractStructs(pair, rows);
+    if (pts.empty()) return;
+
     double x0 = (double)pts[0].n;
-    double y1_0 = pts[0].s1_us > 0 ? pts[0].s1_us : 1.0;
-    double y2_0 = pts[0].s2_us > 0 ? pts[0].s2_us : 1.0;
+    std::vector<double> y0(S);
+    for (int i = 0; i < S; i++) {
+        const MetricPoint& m = (i < (int)pts[0].m.size()) ? pts[0].m[i] : MetricPoint{};
+        y0[i] = m.us > 0 ? m.us : 1.0;
+    }
 
     std::ostringstream oss;
-    oss << "$D << EOD\n";
-    oss << "# n s1_us s2_us s1_ref s2_ref\n";
+    oss << "$D << EOD\n# n";
+    for (const auto& s : structs) oss << " " << s << "_us " << s << "_ref";
+    oss << "\n";
     for (const auto& pt : pts) {
         double x = (double)pt.n;
-        double r1 = refVal(x, c1, x0, y1_0);
-        double r2 = refVal(x, c2, x0, y2_0);
-        oss << pt.n << " " << pt.s1_us << " " << pt.s2_us
-            << " " << r1 << " " << r2 << "\n";
+        oss << pt.n;
+        for (int i = 0; i < S; i++) {
+            const MetricPoint& m = (i < (int)pt.m.size()) ? pt.m[i] : MetricPoint{};
+            int c = (i < (int)comps.size()) ? comps[i] : 3;
+            oss << " " << m.us << " " << refVal(x, c, x0, y0[i]);
+        }
+        oss << "\n";
     }
     oss << "EOD\n";
 
-    std::string title = pair + " - Microssegundos por op + referencia teorica";
-    oss << "set terminal png size 920,540 enhanced font \"Arial,10\"\n"
+    static const int colors[] = {1, 2, 3, 4};
+    static const int ptsym[]  = {7, 5, 9, 11};
+
+    oss << "set terminal png size 960,540 enhanced font \"Arial,10\"\n"
         << "set output \"" << p("bench_" + pair + "_us_op.png") << "\"\n"
-        << "set title \"" << title << "\"\n"
+        << "set title \"" << pair << " - Microssegundos por op + referencia teorica\"\n"
         << "set xlabel \"n (tamanho)\"\n"
         << "set ylabel \"us / operacao\"\n"
         << "set grid\n"
         << "set logscale x 10\n"
         << "set key outside right top font \",9\"\n"
         << "set style data linespoints\n"
-        << "plot $D using 1:2 title \"" << s1 << " (medido)\" lw 2 pt 7 lc 1, \\\n"
-        << "     $D using 1:3 title \"" << s2 << " (medido)\" lw 2 pt 5 lc 2, \\\n"
-        << "     $D using 1:4 title \"" << complexLabel(c1) << " ref " << s1 << "\" lw 1 dt 2 lc 1 pt 0, \\\n"
-        << "     $D using 1:5 title \"" << complexLabel(c2) << " ref " << s2 << "\" lw 1 dt 2 lc 2 pt 0\n";
+        << "plot ";
+
+    for (int i = 0; i < S; i++) {
+        int col_us  = 2 + i * 2;
+        int col_ref = col_us + 1;
+        int lc = colors[i % 4];
+        int pt = ptsym[i % 4];
+        int c  = (i < (int)comps.size()) ? comps[i] : 3;
+        const std::string& s = structs[i];
+        if (i > 0) oss << ", \\\n     ";
+        oss << "$D using 1:" << col_us  << " title \"" << s << " (medido)\" lw 2 pt " << pt << " lc " << lc
+            << ", \\\n     $D using 1:" << col_ref << " title \"" << complexLabel(c) << " ref " << s << "\" lw 1 dt 2 lc " << lc << " pt 0";
+    }
+    oss << "\n";
 
     gnuplot(oss.str());
     std::printf("  [chart] bench_%s_us_op.png\n", pair.c_str());
@@ -222,11 +269,9 @@ void ChartGenerator::chartMicros(const std::string& pair,
 void ChartGenerator::chartMemoria(const std::vector<BenchmarkRow>& rows) const {
     if (rows.empty()) return;
 
-    /* Pega o maior n disponivel. */
     int maxN = 0;
     for (const auto& r : rows) if (r.n > maxN) maxN = r.n;
 
-    /* Coleta uma entrada por estrutura nesse n. */
     std::map<std::string, double> mem;
     for (const auto& r : rows) {
         if (r.n == maxN) mem[r.structure] = r.memory_kb;
@@ -245,16 +290,9 @@ void ChartGenerator::chartMemoria(const std::vector<BenchmarkRow>& rows) const {
         << "set grid ytics\n"
         << "set xtics rotate by -30\n"
         << "set key off\n"
-        << "$D << EOD\n"
-        << "# estrutura memoria_kb\n";
-
-    int idx = 0;
-    std::vector<std::string> labels;
-    for (const auto& kv : mem) {
+        << "$D << EOD\n# estrutura memoria_kb\n";
+    for (const auto& kv : mem)
         oss << "\"" << kv.first << "\" " << kv.second << "\n";
-        labels.push_back(kv.first);
-        idx++;
-    }
     oss << "EOD\n";
     oss << "plot $D using 2:xticlabels(1) notitle lc rgb \"#4472C4\"\n";
 
@@ -303,14 +341,12 @@ void ChartGenerator::chartColisoes(const std::vector<BenchmarkRow>& rows) const 
  * ============================================================ */
 void ChartGenerator::generateBenchmarkCharts(const std::vector<BenchmarkRow>& rows) const {
     std::printf("[chart] Gerando graficos de benchmark em '%s/'...\n", dir_.c_str());
-
     for (const auto& kv : PAIR_STRUCTS) {
         chartTempo(kv.first, rows);
         chartMicros(kv.first, rows);
     }
     chartMemoria(rows);
     chartColisoes(rows);
-
     std::printf("[chart] %zu graficos de benchmark concluidos.\n",
                 PAIR_STRUCTS.size() * 2 + 2);
 }
@@ -463,11 +499,12 @@ void ChartGenerator::chartR18(const RestrictionChartData& d) const {
 }
 
 void ChartGenerator::chartR21(const RestrictionChartData& d) const {
-    double ratio = (d.r21_avl_ms > 0) ? d.r21_linear_ms / d.r21_avl_ms : 0.0;
+    double ratio_sl  = (d.r21_avl_ms > 0) ? d.r21_skip_ms   / d.r21_avl_ms : 0.0;
+    double ratio_lin = (d.r21_avl_ms > 0) ? d.r21_linear_ms / d.r21_avl_ms : 0.0;
     std::ostringstream oss;
-    oss << "set terminal png size 700,480 enhanced font \"Arial,10\"\n"
+    oss << "set terminal png size 760,480 enhanced font \"Arial,10\"\n"
         << "set output \"" << p("rest_r21.png") << "\"\n"
-        << "set title \"R21 - Algoritmica: AVL O(log n) vs Linear O(n) ("
+        << "set title \"R21 - Algoritmica: AVL vs Skip List vs Linear ("
         << d.r21_n << " itens, " << d.r21_q << " consultas)\"\n"
         << "set ylabel \"Tempo total (ms)\"\n"
         << "set style data histogram\n"
@@ -476,13 +513,16 @@ void ChartGenerator::chartR21(const RestrictionChartData& d) const {
         << "set boxwidth 0.6\n"
         << "set grid ytics\n"
         << "set key off\n"
-        << "set xtics (\"AVL O(log n)\" 0, \"Linear O(n)\" 1)\n"
-        << "set xrange [-0.5:1.5]\n"
-        << "set label 1 sprintf(\"x%.1f\", " << ratio << ") at 0.7,"
-        << (d.r21_linear_ms * 0.95) << " center font \",11\"\n"
+        << "set xtics (\"AVL O(log n)\" 0, \"SkipList O(log n)\" 1, \"Linear O(n)\" 2)\n"
+        << "set xrange [-0.5:2.5]\n"
+        << "set label 1 sprintf(\"x%.1f\", " << ratio_sl  << ") at 1.0,"
+        << (d.r21_skip_ms   * 1.05) << " center font \",11\"\n"
+        << "set label 2 sprintf(\"x%.1f\", " << ratio_lin << ") at 2.0,"
+        << (d.r21_linear_ms * 1.05) << " center font \",11\"\n"
         << "plot '-' using 1:2 with boxes notitle lc rgb \"#4472C4\"\n"
-        << "0 " << d.r21_avl_ms << "\n"
-        << "1 " << d.r21_linear_ms << "\n"
+        << "0 " << d.r21_avl_ms    << "\n"
+        << "1 " << d.r21_skip_ms   << "\n"
+        << "2 " << d.r21_linear_ms << "\n"
         << "e\n";
 
     gnuplot(oss.str());
