@@ -40,9 +40,9 @@ std::vector<Task*> DataGenerator::generate() {
     std::discrete_distribution<int> prioDist({10, 20, 40, 20, 10});
 
     /* --- TEMPO DE EXECUCAO: Uniforme[60, 480] segundos (1 a 8 minutos).
-     * Simples de justificar: qualquer tarefa hoteleira dura entre 1 min
-     * (servico rapido) e 8 min (limpeza profunda), distribuicao plana. --- */
-    std::uniform_int_distribution<int> execDist(60, 480);
+     * Simples de justificar: qualquer tarefa hoteleira dura entre 30 min
+     * (servico rapido) e 1 hr (limpeza profunda), distribuicao plana. --- */
+    std::uniform_int_distribution<int> execDist(1800, 7200);
 
     /* --- CORRUPCAO: Bernoulli(corruption_rate) --- */
     std::bernoulli_distribution corruptDist(
