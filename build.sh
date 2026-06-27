@@ -44,15 +44,17 @@ g++ $CXXFLAGS -static -static-libgcc -static-libstdc++ \
 
 echo ">> benchmark (benchmark)..."
 # shellcheck disable=SC2086
-g++ $CXXFLAGS -static -static-libgcc -static-libstdc++ \
+g++ $CXXFLAGS -static-libgcc -static-libstdc++ \
   src/benchmark/benchmark_main.cpp src/benchmark/benchmark_runner.cpp \
+  src/benchmark/chart_generator.cpp \
   src/engine/config_loader.cpp \
   build/*.o -o build/benchmark.exe -lm
 
 echo ">> testes de restricao (restriction_tests)..."
 # shellcheck disable=SC2086
-g++ $CXXFLAGS -static -static-libgcc -static-libstdc++ \
+g++ $CXXFLAGS -static-libgcc -static-libstdc++ \
   src/benchmark/restriction_tests.cpp \
+  src/benchmark/chart_generator.cpp \
   src/engine/config_loader.cpp src/engine/data_generator.cpp \
   src/engine/assignment_engine.cpp src/engine/data_treatment.cpp \
   build/*.o -o build/restriction_tests.exe -lm

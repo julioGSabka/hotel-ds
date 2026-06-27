@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "benchmark_runner.hpp"
+#include "chart_generator.hpp"
 
 int main(int argc, char** argv) {
     std::string csvPath = (argc > 1) ? argv[1] : "data/benchmark_results.csv";
@@ -63,6 +64,9 @@ int main(int argc, char** argv) {
         }
     }
 
-    std::printf("\nBenchmark concluido.\n");
+    ChartGenerator cg("charts");
+    cg.generateBenchmarkCharts(rows);
+
+    std::printf("\nBenchmark concluido. Graficos em: charts/\n");
     return 0;
 }

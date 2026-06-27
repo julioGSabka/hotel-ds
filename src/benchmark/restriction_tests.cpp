@@ -23,6 +23,7 @@
 #include "../engine/assignment_engine.hpp"
 #include "../engine/data_treatment.hpp"
 #include "restriction_scenarios.hpp"
+#include "chart_generator.hpp"
 
 extern "C" {
 #include "../core/common.h"
@@ -86,7 +87,7 @@ static SimResult runSim(AssignmentEngine& engine,
 /* ============================================================= */
 /* R2 - MEMORIA: fila de espera quando o heap esta cheio.         */
 /* ============================================================= */
-static void testeR2_memoria(const ConfigLoader& cfg) {
+static void testeR2_memoria(const ConfigLoader& cfg, RestrictionChartData& cd) {
     std::printf("\n========== R2 (MEMORIA): impacto da espera na fila limitada ==========\n");
     const int N     = 2000;   /* tarefas do dataset */
     const int LIMITE = 200;   /* teto do heap por depto */
@@ -153,7 +154,10 @@ static void testeR2_memoria(const ConfigLoader& cfg) {
     };
 
     /* Cenario A: sem teto — todas entram direto, tempo de espera = 0. */
+    cd.r2_n      = N;
+    cd.r2_limite = LIMITE;
     auto [picoA, admA] = simComEspera(0);
+    cd.r2_pico_sem_teto = picoA;
 
     /* Cenario B: com teto — excedentes esperam na fila de overflow.
      * Novo conjunto de tarefas (engine vai libera-las). */
@@ -189,6 +193,10 @@ static void testeR2_memoria(const ConfigLoader& cfg) {
             eng.drainWaitQueues(ev.time);
             designar(ev.time);
         }
+        cd.r2_admissoes_com_teto = eng.waitAdmissions();
+        cd.r2_espera_media       = eng.avgWaitTimeSec();
+        cd.r2_espera_max         = eng.maxWaitTimeSec();
+
         std::printf("Tarefas submetidas         : %d\n", N);
         std::printf("Teto do heap por depto     : %d\n", LIMITE);
         std::printf("Sem teto : pico de fila %ld  (nenhuma esperou)\n", picoA);
@@ -206,7 +214,7 @@ static void testeR2_memoria(const ConfigLoader& cfg) {
 /* ============================================================= */
 /* R9 - PROCESSAMENTO: multiplicador de carga em horario de pico. */
 /* ============================================================= */
-static void testeR9_processamento(const ConfigLoader& cfg) {
+static void testeR9_processamento(const ConfigLoader& cfg, RestrictionChartData& cd) {
     std::printf("\n========== R9 (PROCESSAMENTO): carga de pico amplificada ==========\n");
     RestrictionParams p; p.loadFromConfig(cfg);
 
@@ -243,6 +251,13 @@ static void testeR9_processamento(const ConfigLoader& cfg) {
     AssignmentEngine eAmpl(cfg, nextId, nextId * 3);
     SimResult rAmpl = runSim(eAmpl, ampl);
 
+    cd.r9_tarefas_base = rBase.completions;
+    cd.r9_tarefas_ampl = rAmpl.completions;
+    cd.r9_pico_base    = rBase.peakPending;
+    cd.r9_pico_ampl    = rAmpl.peakPending;
+    cd.r9_extras       = extras;
+    cd.r9_mult         = p.r9_peak_multiplier;
+
     std::printf("Multiplicador de pico (R9)     : x%.1f\n", p.r9_peak_multiplier);
     std::printf("Baseline   : %ld tarefas, pico de fila %ld\n",
                 rBase.completions, rBase.peakPending);
@@ -256,7 +271,7 @@ static void testeR9_processamento(const ConfigLoader& cfg) {
 /* ============================================================= */
 /* R12 - LATENCIA: banco de dados de ENTRADA lento.               */
 /* ============================================================= */
-static void testeR12_latencia(const ConfigLoader& cfg) {
+static void testeR12_latencia(const ConfigLoader& cfg, RestrictionChartData& cd) {
     std::printf("\n========== R12 (LATENCIA): banco de entrada lento ==========\n");
     RestrictionParams p; p.loadFromConfig(cfg);
     /* Latencia por leitura: simula um banco de origem que demora para
@@ -290,6 +305,11 @@ static void testeR12_latencia(const ConfigLoader& cfg) {
     }
     double tempoComLatencia = ms_desde(t1);
 
+    cd.r12_sem_ms  = tempoSemLatencia;
+    cd.r12_com_ms  = tempoComLatencia;
+    cd.r12_n       = N;
+    cd.r12_lat_cfg = p.r12_db_latency_ms;
+
     std::printf("Tarefas lidas do banco         : %d\n", N);
     std::printf("Latencia por leitura (R12)     : %d ms\n", p.r12_db_latency_ms);
     std::printf("Sem latencia de entrada        : %.1f ms total\n", tempoSemLatencia);
@@ -307,7 +327,7 @@ static void testeR12_latencia(const ConfigLoader& cfg) {
 /* ============================================================= */
 /* R18 - DADOS: corrupcao + modulo de tratamento.                 */
 /* ============================================================= */
-static void testeR18_dados(const ConfigLoader& cfg) {
+static void testeR18_dados(const ConfigLoader& cfg, RestrictionChartData& cd) {
     std::printf("\n========== R18 (DADOS): corrupcao e tratamento ==========\n");
     const int N = 10000;
     double taxa = cfg.getDouble("restriction.r18_corruption_rate", 0.10);
@@ -331,6 +351,8 @@ static void testeR18_dados(const ConfigLoader& cfg) {
         dados.push_back(t);
     }
 
+    cd.r18_total       = N;
+    cd.r18_corrompidas = corrompidas;
     std::printf("Tarefas geradas        : %d (corrompidas de fato: %d, %.1f%%)\n",
                 N, corrompidas, 100.0 * corrompidas / N);
 
@@ -339,15 +361,23 @@ static void testeR18_dados(const ConfigLoader& cfg) {
     DataTreatment::Report rep;
 
     DataTreatment::apply(dados, DataTreatment::Strategy::DISCARD, rep);
+    cd.r18_det_discard = rep.detected;
+    cd.r18_discarded   = rep.discarded;
     std::printf("DISCARD   -> detectadas %d, descartadas %d, restam %d validas\n",
                 rep.detected, rep.discarded, rep.total - rep.discarded);
 
     std::vector<Task*> quarentena;
     DataTreatment::apply(dados, DataTreatment::Strategy::QUARANTINE, rep, &quarentena);
+    cd.r18_det_quarantine = rep.detected;
+    cd.r18_quarantined    = (int)quarentena.size();
     std::printf("QUARANTINE-> detectadas %d, em quarentena %d (revisao manual)\n",
                 rep.detected, (int)quarentena.size());
 
     DataTreatment::apply(dados, DataTreatment::Strategy::CORRECT, rep);
+    cd.r18_det_correct = rep.detected;
+    cd.r18_corrected   = rep.corrected;
+    cd.r18_falsos_pos  = rep.falseDetections;
+    cd.r18_perdidas    = rep.missed;
     std::printf("CORRECT   -> detectadas %d, corrigidas %d (prioridade=3, exec=180s)\n",
                 rep.detected, rep.corrected);
 
@@ -362,7 +392,7 @@ static void testeR18_dados(const ConfigLoader& cfg) {
 /* ============================================================= */
 /* R21 - ALGORITMICA: AVL vs indice linear ingenuo.               */
 /* ============================================================= */
-static void testeR21_algoritmica(const ConfigLoader& cfg) {
+static void testeR21_algoritmica(const ConfigLoader& cfg, RestrictionChartData& cd) {
     std::printf("\n========== R21 (ALGORITMICA): AVL trocada por indice linear ==========\n");
     const int N = 16000;
     const int Q = 3000;
@@ -400,6 +430,11 @@ static void testeR21_algoritmica(const ConfigLoader& cfg) {
         somaB += engine.rangeQuery(consultas[(size_t)k], 3, 5, buf.data(), N);
     double tLin = ms_desde(t0);
 
+    cd.r21_avl_ms    = tAvl;
+    cd.r21_linear_ms = tLin;
+    cd.r21_n         = N;
+    cd.r21_q         = Q;
+
     std::printf("Tarefas indexadas      : %d | consultas por faixa: %d\n", N, Q);
     std::printf("AVL    (R21 off): %.2f ms total, %.4f ms/consulta\n", tAvl, tAvl / Q);
     std::printf("Linear (R21 on) : %.2f ms total, %.4f ms/consulta\n", tLin, tLin / Q);
@@ -419,12 +454,17 @@ int main(int argc, char** argv) {
     std::printf("=== Testes em condicoes de restricao (1 por categoria) ===\n");
     std::printf("Config: %s\n", cfgPath.c_str());
 
-    testeR2_memoria(cfg);
-    testeR9_processamento(cfg);
-    testeR12_latencia(cfg);
-    testeR18_dados(cfg);
-    testeR21_algoritmica(cfg);
+    RestrictionChartData cd;
+    testeR2_memoria(cfg, cd);
+    testeR9_processamento(cfg, cd);
+    testeR12_latencia(cfg, cd);
+    testeR18_dados(cfg, cd);
+    testeR21_algoritmica(cfg, cd);
 
     std::printf("\nTodos os 5 testes de restricao concluidos.\n");
+
+    ChartGenerator cg("charts");
+    cg.generateRestrictionCharts(cd);
+
     return 0;
 }
