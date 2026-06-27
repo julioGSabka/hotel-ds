@@ -87,7 +87,7 @@ prioridade do topo do heap, funcionários livres/ocupados e contadores globais.
 ```bash
 ./build/dashboard.exe                             # q=sair  ESPAÇO=pausa  +/-=velocidade
 ./build/dashboard.exe config/hotel_stress.cfg     # poucos funcionários → filas crescem
-./build/dashboard.exe --snapshot 15 --plain       # imprime o quadro do dia 15 (para relatório)
+./build/dashboard.exe --snapshot 15               # imprime o quadro do dia 15 (para relatório)
 ./build/dashboard.exe --fast                      # roda até o fim sem interação
 ```
 

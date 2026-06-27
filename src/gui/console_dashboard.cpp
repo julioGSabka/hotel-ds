@@ -12,8 +12,8 @@
  *
  *  Argumentos:
  *    [cfg]           caminho para o .cfg (padrao: config/hotel_config.cfg)
- *    --fast          roda ate o fim sem UI
- *    --snapshot <n>  imprime estado do dia n e sai
+ *    --fast          roda ate o fim sem UI, imprime totais
+ *    --snapshot <n>  imprime tabela de estado do dia n e sai (texto puro)
  *
  *  Teclas: ESPACO=pausa  +/-=velocidade  q=sair
  * ============================================================= */
@@ -116,13 +116,31 @@ int main(int argc, char** argv) {
 
     /* ---- Modo snapshot: sem UI ---- */
     if (snapshot) {
-        processaAte(std::min(snapshotDay * 86400.0, totalSeg));
-        std::printf("Dia %.1f  Concluidas: %ld  Pendentes: %d\n",
-                    snapshotDay, completed, engine.totalPending());
-        for (int d = 0; d < DEPT_COUNT; d++)
-            std::printf("  %-16s fila=%d\n",
-                        department_name((Department)d),
-                        engine.pendingCount((Department)d));
+        vt = std::min(snapshotDay * 86400.0, totalSeg);
+        processaAte(vt);
+        double dia  = vt / 86400.0;
+        double hora = std::fmod(vt / 3600.0, 24.0);
+        std::printf("========== SNAPSHOT - Dia %.2f  %02d:%02d ==========\n",
+                    dia, (int)hora, (int)(std::fmod(hora, 1.0) * 60));
+        std::printf("Chegadas processadas : %ld / %d\n", (long)arrivalIdx, original);
+        std::printf("Tarefas concluidas   : %ld\n", completed);
+        std::printf("Tarefas-filhas       : %d\n", engine.spawnedCount());
+        std::printf("Fila pendente total  : %d\n", engine.totalPending());
+        std::printf("\n%-16s %6s %5s %6s %6s\n",
+                    "Departamento", "Fila", "Top", "Livre", "Ocup");
+        std::printf("%-16s %6s %5s %6s %6s\n",
+                    "------------", "----", "---", "-----", "----");
+        for (int d = 0; d < DEPT_COUNT; d++) {
+            Department dep = (Department)d;
+            int fila  = engine.pendingCount(dep);
+            int top   = engine.topPendingPriority(dep);
+            int livre = engine.freeEmployees(dep);
+            int ocup  = engine.employeesInDept(dep) - livre;
+            char topStr[8];
+            std::snprintf(topStr, sizeof(topStr), top >= 0 ? "P%d" : " -", top);
+            std::printf("%-16s %6d %5s %6d %6d\n",
+                        department_name(dep), fila, topStr, livre, ocup);
+        }
         return 0;
     }
 
