@@ -1,9 +1,9 @@
 # Sistema de Gestão de Tarefas Hoteleiras
 
-Trabalho individual de **Estrutura de Dados (2026)**. Simula o fluxo contínuo de
-tarefas de um hotel (limpeza, manutenção, garagem, lavanderia, serviço de quarto,
-cozinha), designando-as a funcionários por prioridade, gerando tarefas-filhas em
-cadeia e medindo o desempenho de **9 estruturas de dados** sob condições de restrição.
+Trabalho individual de **Estrutura de Dados (2026)**. Simula o fluxo contínuo de tarefas
+de um hotel (limpeza, manutenção, garagem, lavanderia, serviço de quarto, cozinha),
+designando-as a funcionários por prioridade, gerando tarefas-filhas em cadeia e medindo
+o desempenho de **10 estruturas de dados** sob condições de restrição.
 
 > O documento [`CONTEXTO_PROJETO.md`](CONTEXTO_PROJETO.md) traz todas as decisões de
 > arquitetura e a justificativa de cada estrutura. **Leia-o antes de mexer no código.**
@@ -14,54 +14,51 @@ cadeia e medindo o desempenho de **9 estruturas de dados** sob condições de re
 
 | Camada | Linguagem | Pasta | Responsabilidade |
 |---|---|---|---|
-| Núcleo | **C11 puro** | [`src/core/`](src/core/) | As 9 estruturas de dados + seus baselines ingênuos |
-| Orquestração | **C++17** | [`src/engine/`](src/engine/), [`src/analytics/`](src/analytics/), [`src/benchmark/`](src/benchmark/) | Geração de dados, simulação, análises, benchmark |
+| Núcleo | **C11 puro** | [`src/core/`](src/core/) | As 10 estruturas de dados + baselines ingênuos |
+| Orquestração | **C++17** | [`src/engine/`](src/engine/), [`src/analytics/`](src/analytics/), [`src/benchmark/`](src/benchmark/) | Geração de dados, simulação, análises, benchmark, gráficos |
 
 A ligação C/C++ é feita por `extern "C"` nos headers do núcleo — arquivos `.cpp`
 incluem os `.h` de `src/core/` diretamente, sem wrapper. **A lógica das estruturas
 nunca é duplicada em C++.**
 
-### As 9 estruturas e seus pares de comparação
+---
 
-Cada estrutura "avançada" tem um baseline "ingênuo" que resolve **o mesmo problema**
-de forma reconhecidamente pior — é o que torna o benchmark metodologicamente válido.
+## As 10 estruturas e seus pares de benchmark
 
-| Finalidade | Avançada | Baseline ingênuo |
-|---|---|---|
-| Fila de prioridade (pendentes por depto) | Heap binário | varredura linear |
-| Busca por id | Hash Table (chaining) | — |
-| Busca por id (otimizada) | **Cuckoo Hashing** | Hash Table |
-| Índice ordenado + range query | AVL Tree | Índice linear (= restrição R21) |
-| Lineage (cadeias de tarefas) | Union-Find | BFS do zero |
-| Agrupamento 2D / vizinho próximo | KD-Tree | força bruta |
+O benchmark compara estruturas que resolvem **o mesmo problema** — comparar
+estruturas de finalidades diferentes é metodologicamente inválido e foi evitado.
+
+| Par | Estrutura avançada | Baseline / comparação | Finalidade |
+|---|---|---|---|
+| `findmax` | **Heap binário** | varredura linear | Fila de prioridade por departamento |
+| `lookup` | **Cuckoo Hashing** | Hash Table (encadeamento) | Busca O(1) por id de tarefa |
+| `range` | **AVL Tree** + **Skip List** | Índice linear | Range query ordenada por (depto, prioridade) |
+| `connectivity` | **Union-Find (DSU)** | BFS ingênuo | Lineage de tarefas-pai → tarefa-filha |
+| `nearest` | **KD-Tree** | Força bruta | Vizinho mais próximo 2D (tempo × prioridade) |
+
+**Estruturas da ementa:** Heap, AVL Tree, Hash Table (3 de 3).  
+**Fora da ementa:** Cuckoo Hashing, Skip List, Union-Find, KD-Tree (escolhidas da lista
+do enunciado).
+
+O par `range` tem três competidores: AVL Tree (O(log n + k) determinístico), Skip List
+(O(log n + k) esperado probabilístico — ideia base completamente diferente da AVL) e
+Índice Linear (O(n) — baseline da restrição R21).
 
 ---
 
 ## Como compilar
 
-Requisitos: um compilador C/C++ com suporte a C11 e C++17 (testado com **GCC/MinGW
-15.2**, MSYS2).
+**Requisitos:** GCC/MinGW com C11 + C++17 (testado com MSYS2 UCRT64, GCC 15.2),
+FTXUI instalada (para o dashboard), gnuplot no PATH (para geração de gráficos).
 
-### Opção A — CMake (recomendada)
-
-```bash
-cmake -S . -B build
-cmake --build build
-```
-
-Gera em `build/`: `core_demo`, `hotel_sim`, `benchmark`, `restriction_tests`.
-
-> No Windows com MinGW, o `CMakeLists.txt` já força link estático da runtime C++
-> (`-static-libstdc++`) para evitar conflito de `libstdc++-6.dll`. Se preferir o
-> gerador de Makefiles do MinGW: `cmake -S . -B build -G "MinGW Makefiles"`.
-
-### Opção B — script direto (sem CMake)
+Veja [`INSTALACAO.md`](INSTALACAO.md) para o passo a passo completo.
 
 ```bash
 bash build.sh
 ```
 
-Faz exatamente os mesmos binários em `build/`, útil quando o CMake não está instalado.
+Gera em `build/`: `core_demo.exe`, `hotel_sim.exe`, `benchmark.exe`,
+`restriction_tests.exe`, `dashboard.exe`.
 
 ---
 
@@ -70,69 +67,106 @@ Faz exatamente os mesmos binários em `build/`, útil quando o CMake não está 
 Rode **a partir da raiz do projeto** (os binários procuram `config/hotel_config.cfg`):
 
 ```bash
-./build/core_demo            # smoke test do núcleo C  -> 38/38 checks
-./build/hotel_sim            # simulação de 30 dias + as 3 operações analíticas
-./build/benchmark            # curvas de escalabilidade -> data/benchmark_results.csv
-./build/restriction_tests    # os 5 testes de restrição (1 por categoria)
-./build/dashboard            # painel de monitoramento em tempo real (ANSI)
+./build/core_demo.exe            # smoke test das 10 estruturas → deve imprimir 38/38
+./build/hotel_sim.exe            # simulação de 30 dias + as 3 operações analíticas
+./build/benchmark.exe            # curvas de escalabilidade → data/ e charts/
+./build/restriction_tests.exe    # os 5 testes de restrição → charts/
+./build/dashboard.exe            # painel de monitoramento em tempo real (q = sair)
 ```
 
-Todos aceitam um caminho de config alternativo como 1º argumento, ex.:
-`./build/hotel_sim outra_config.cfg`.
+Todos aceitam um caminho de config alternativo como 1º argumento:
+```bash
+./build/hotel_sim.exe config/hotel_stress.cfg
+```
 
-### Interface (dashboard)
+### Dashboard
 
-Painel de **console em tempo real** (cores ANSI, sem dependências gráficas) que mostra
-o fluxo de tarefas ao vivo: fila de pendentes por departamento, prioridade do topo do
-heap, funcionários livres/ocupados e contadores globais.
+Painel de **console em tempo real** (FTXUI) com fila de pendentes por departamento,
+prioridade do topo do heap, funcionários livres/ocupados e contadores globais.
 
 ```bash
-./build/dashboard                              # interativo: ESPACO=pausa  +/-=velocidade  q=sair
-./build/dashboard config/hotel_stress.cfg      # poucos funcionários -> filas crescem (ótimo p/ demo)
-./build/dashboard --snapshot 15 --plain        # imprime 1 quadro do dia 15 (bom p/ print no relatório)
-./build/dashboard --fast                        # roda até o fim sem pausar
+./build/dashboard.exe                             # q=sair  ESPAÇO=pausa  +/-=velocidade
+./build/dashboard.exe config/hotel_stress.cfg     # poucos funcionários → filas crescem
+./build/dashboard.exe --snapshot 15               # imprime o quadro do dia 15 (para relatório)
+./build/dashboard.exe --fast                      # roda até o fim sem interação
 ```
+
+> Requer terminal com suporte ANSI (Windows Terminal, terminal do VS Code). Não funciona
+> no `cmd.exe` padrão.
+
+### Gráficos gerados
+
+`benchmark.exe` e `restriction_tests.exe` chamam **gnuplot** ao final e gravam PNGs em
+`charts/`:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `bench_<par>_tempo.png` | Insert + query + remove (ms × n) — todas as estruturas do par |
+| `bench_<par>_us_op.png` | µs/op medido vs curva teórica de referência (log-scale) |
+| `bench_memoria.png` | Uso de memória estimado de todas as estruturas no maior n |
+| `bench_colisoes.png` | Taxa de colisões (hash_table) e rehashes (cuckoo) × n |
+| `rest_r2.png` … `rest_r21.png` | Gráficos de cada teste de restrição |
+
+Instale gnuplot se ainda não tiver: `pacman -S mingw-w64-ucrt-x86_64-gnuplot`.
 
 ---
 
 ## O que cada executável demonstra
 
-- **`core_demo`** — 38 verificações diretas sobre as 12 estruturas e a consistência
-  entre cada avançada e seu baseline.
-- **`hotel_sim`** — simulação por **eventos discretos**: gera ~18.000 tarefas
+- **`core_demo`** — 38 verificações diretas sobre as 10 estruturas e a consistência
+  entre cada avançada e seu baseline (inserção, remoção, busca, range query, lineage,
+  vizinho próximo).
+
+- **`hotel_sim`** — simulação por **eventos discretos**: gera ~18 000 tarefas
   (Poisson/Gamma/categórica), faz o replay cronológico, designa funcionários, gera
-  tarefas-filhas e imprime as **3 operações analíticas**: estatística por depto,
-  previsão de chegadas (média móvel) e detecção de outliers (k-NN).
-- **`benchmark`** — mede tempo de construção e de consulta dos pares comparáveis em
-  `n = 1k…16k` e grava o CSV das curvas de escalabilidade.
+  tarefas-filhas e imprime as **3 operações analíticas**:
+  1. Estatística por departamento (média, desvio, moda de prioridade)
+  2. Previsão de chegadas (média móvel de 7 dias)
+  3. Detecção de outliers por k-NN no índice 2D (tempo × prioridade)
+
+- **`benchmark`** — mede insert, query e remove dos pares comparáveis em
+  n = 1 000 … 16 000, grava `data/benchmark_results.csv` e chama gnuplot para os
+  gráficos em `charts/`. Métricas: tempo (ms), µs/op, memória estimada (KB), taxa de
+  colisões, complexidade assintótica real vs teórica.
+
 - **`restriction_tests`** — 1 teste por categoria de restrição:
-  R2 (memória/teto de fila), R9 (processamento/pico), R12 (latência),
-  R18 (dados/corrupção + tratamento), R21 (algorítmica/AVL→linear).
+  - **R2 Memória** — teto da fila de pendentes por depto; mede tempo de espera na fila de overflow
+  - **R9 Processamento** — multiplicador de carga no horário de pico; mede pico de fila
+  - **R12 Latência** — atraso artificial na leitura do banco de entrada
+  - **R18 Dados** — ~10 % de registros corrompidos + 3 estratégias de tratamento (DISCARD, QUARANTINE, CORRECT)
+  - **R21 Algorítmica** — compara AVL, Skip List e índice linear para a mesma carga de range queries
+
 - **`dashboard`** — interface de monitoramento em tempo real no console (ver acima).
 
 ---
 
 ## Configuração
 
-Tudo é ajustável em [`config/hotel_config.cfg`](config/hotel_config.cfg) (formato
-simples `chave = valor`, sem recompilar): nº de funcionários por departamento,
-probabilidades da cadeia de tarefas-filhas, tamanho do dataset e parâmetros das 5
-restrições.
+Tudo ajustável em [`config/hotel_config.cfg`](config/hotel_config.cfg) (formato
+`chave = valor`, sem recompilar): número de funcionários por departamento, probabilidades
+da cadeia de tarefas-filhas, tamanho do dataset e parâmetros das 5 restrições.
+
+O arquivo [`config/hotel_stress.cfg`](config/hotel_stress.cfg) usa poucos funcionários —
+ideal para demonstrar filas crescentes no dashboard.
 
 ---
 
 ## Estrutura de pastas
 
 ```
-config/    hotel_config.cfg          configuração editável
-data/       benchmark_results.csv    saída do benchmark
-src/core/   .c/.h                     núcleo C11 (9 estruturas + baselines)
-src/engine/                          orquestração C++ (config, dataset, engine, restrições)
-src/analytics/                       estatística, previsão, detecção de outlier
-src/benchmark/                       harness de benchmark + os 5 testes de restrição
-src/gui/    console_dashboard.cpp    painel de monitoramento em tempo real (ANSI)
-tests/      core_demo.c              smoke test do núcleo
-CMakeLists.txt / build.sh           dois caminhos de build
+config/             hotel_config.cfg, hotel_stress.cfg     configurações editáveis
+data/               benchmark_results.csv                  saída do benchmark (CSV)
+charts/             *.png                                  gráficos gerados por gnuplot
+docs/               guia_estruturas_restricoes.md          referência técnica extra
+src/core/           .c / .h                                núcleo C11 (10 estruturas)
+src/engine/         config_loader, data_generator,
+                    assignment_engine, data_treatment       orquestração C++
+src/analytics/      statistics, outlier_detector           análises estatísticas
+src/benchmark/      benchmark_runner, chart_generator,
+                    restriction_tests, benchmark_main       harness de benchmark
+src/gui/            console_dashboard.cpp                  painel em tempo real (FTXUI)
+tests/              core_demo.c                            smoke test do núcleo
+build.sh                                                   script de compilação
 ```
 
 ---
@@ -140,5 +174,5 @@ CMakeLists.txt / build.sh           dois caminhos de build
 ## Uso de IA generativa
 
 Conforme o enunciado, o apoio de IA limitou-se à **codificação**; o relatório técnico
-é escrito sem IA. Os prompts e o link da conversa devem ser registrados no repositório
-(ver `CONTEXTO_PROJETO.md`, Seção 14).
+é escrito sem IA. Os prompts e o link das conversas estão registrados em
+`CONTEXTO_PROJETO.md`, Seção 14.

@@ -3,4 +3,5 @@ build/*.exe
 build/*.dll
 tests/*.exe
 data/benchmark_results.csv
+charts/*.png
 *.zip

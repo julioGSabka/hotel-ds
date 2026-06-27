@@ -30,15 +30,25 @@ namespace Outlier {
 struct Result {
     bool   isOutlier;
     int    neighborsUsed;     /* quantos vizinhos efetivamente usados */
-    double neighborMeanExec;  /* media do exec_time dos vizinhos */
+    double neighborMeanExec;  /* media do exec_time dos vizinhos (local) */
     double neighborStdExec;   /* desvio-padrao do exec_time dos vizinhos */
-    double zscore;            /* (exec_alvo - media) / desvio */
+    double zLocal;            /* (exec_alvo - media_local) / desvio_local */
+    double zGlobal;           /* (exec_alvo - media_global) / desvio_global */
+    double zscore;            /* max(|zLocal|, |zGlobal|) com sinal de zGlobal */
 };
 
 /* Analisa a tarefa 't' contra a arvore 'kd' (que deve conte-la ou nao).
- * k = nº de vizinhos; zThreshold = limiar de z-score para flagar.
- * Retorna isOutlier=false se nao houver vizinhos suficientes. */
-Result analyze(KDTree* kd, const Task* t, int k, double zThreshold);
+ *  k            = numero de vizinhos para o z-score local.
+ *  zThreshold   = limiar para flagar outlier.
+ *  globalMean   = media global de exec_time (use -1 para ignorar).
+ *  globalStd    = desvio global de exec_time (use -1 para ignorar).
+ *
+ * O score final e max(|zLocal|, |zGlobal|). Isso resolve o problema de
+ * dados uniformes onde zLocal fica proximo de 0 para todos os pontos
+ * (vizinhos sempre tem exec_time quase identico pelo dominio da escala
+ * do eixo exec na KD-Tree); zGlobal captura os extremos da distribuicao. */
+Result analyze(KDTree* kd, const Task* t, int k, double zThreshold,
+               double globalMean = -1.0, double globalStd = -1.0);
 
 } /* namespace Outlier */
 

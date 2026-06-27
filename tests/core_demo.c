@@ -1,16 +1,16 @@
 /* =============================================================
  *  core_demo.c - smoke test do nucleo C (src/core/).
  *
- *  Nao e um framework de testes - e uma bateria de verificacoes
- *  diretas (28 checks) que confirma o comportamento essencial de
- *  cada uma das 12 estruturas e a consistencia entre cada estrutura
- *  "avancada" e seu baseline ingenuo (filosofia da Secao 6).
+ *  Bateria de verificacoes diretas que confirma o comportamento
+ *  essencial de cada uma das 10 estruturas e a consistencia entre
+ *  cada estrutura "avancada" e seu baseline ingenuo (Secao 6).
  *
  *  Compilar (a partir da raiz do projeto):
  *    gcc -std=c11 -Wall -Wextra -O2 \
- *      src/core/common.c src/core/task.c src/core/employee.c src/core/heap.c \
- *      src/core/hash_table.c src/core/cuckoo_hash.c src/core/avl_tree.c \
- *      src/core/linear_index.c src/core/union_find.c src/core/naive_components.c \
+ *      src/core/common.c src/core/task.c src/core/employee.c \
+ *      src/core/heap.c src/core/hash_table.c src/core/cuckoo_hash.c \
+ *      src/core/avl_tree.c src/core/skip_list.c src/core/linear_index.c \
+ *      src/core/union_find.c src/core/naive_components.c \
  *      src/core/kdtree.c src/core/bruteforce_nn.c \
  *      tests/core_demo.c -o tests/core_demo -lm
  * ============================================================= */
@@ -26,6 +26,7 @@
 #include "../src/core/hash_table.h"
 #include "../src/core/cuckoo_hash.h"
 #include "../src/core/avl_tree.h"
+#include "../src/core/skip_list.h"
 #include "../src/core/linear_index.h"
 #include "../src/core/union_find.h"
 #include "../src/core/naive_components.h"
@@ -225,6 +226,71 @@ static void teste_avl_linear(void) {
 }
 
 /* ---------------------------------------------------------------- */
+static void teste_skip_list(void) {
+    printf("\n-- skip list (range query alternativa a AVL) --\n");
+
+    SkipList* sl  = skiplist_create();
+    AVLTree*  avl = avl_create();
+
+    const int N = 1000;
+    for (int i = 0; i < N; i++) {
+        Task* t = nova_task(5000 + i, (Department)(i % DEPT_COUNT),
+                            (i % 5) + 1, 30 + (i % 300), (double)i);
+        skiplist_insert(sl, t);
+        avl_insert(avl, t);
+    }
+
+    CHECK(skiplist_size(sl) == N, "skiplist_size correto apos N insercoes");
+    CHECK(skiplist_levels(sl) > 1, "skip list usou mais de 1 nivel (probabilistico)");
+
+    /* range query: depto MANUTENCAO, prioridade 2..4 */
+    Task* outSL[1000];
+    Task* outAVL[1000];
+    int nSL  = skiplist_range_query(sl,  DEPT_MANUTENCAO, 2, 4, outSL,  1000);
+    int nAVL = avl_range_query(avl, DEPT_MANUTENCAO, 2, 4, outAVL, 1000);
+    CHECK(nSL > 0 && nSL == nAVL,
+          "skip list e AVL retornam o mesmo numero de resultados no range");
+
+    /* todos os resultados respeitam o filtro */
+    int validos = 1;
+    for (int i = 0; i < nSL; i++) {
+        if (outSL[i]->department != DEPT_MANUTENCAO ||
+            outSL[i]->priority < 2 || outSL[i]->priority > 4) {
+            validos = 0;
+            break;
+        }
+    }
+    CHECK(validos, "todo resultado do range da skip list respeita o filtro");
+
+    /* os conjuntos de resultados sao identicos (mesma ordem: depto/prio/ts/id) */
+    int concordam = (nSL == nAVL);
+    for (int i = 0; i < nSL && concordam; i++) {
+        if (outSL[i]->id != outAVL[i]->id) concordam = 0;
+    }
+    CHECK(concordam, "skip list e AVL concordam em todos os resultados (mesma ordem)");
+
+    /* remocao: remove a primeira tarefa inserida e verifica tamanho */
+    Task* alvo = g_tasks[g_ntasks - N];
+    int ok = skiplist_remove(sl, alvo->department, alvo->priority,
+                             alvo->created_at, alvo->id);
+    CHECK(ok == 1 && skiplist_size(sl) == N - 1,
+          "skiplist_remove remove de fato e ajusta size");
+
+    /* range query apos remocao nao inclui a tarefa removida */
+    int nSL2 = skiplist_range_query(sl, alvo->department,
+                                    alvo->priority, alvo->priority,
+                                    outSL, 1000);
+    int removida_ausente = 1;
+    for (int i = 0; i < nSL2; i++) {
+        if (outSL[i]->id == alvo->id) { removida_ausente = 0; break; }
+    }
+    CHECK(removida_ausente, "tarefa removida nao aparece no range seguinte");
+
+    skiplist_destroy(sl);
+    avl_destroy(avl);
+}
+
+/* ---------------------------------------------------------------- */
 static void teste_union_find(void) {
     printf("\n-- union-find + componentes ingenuos --\n");
 
@@ -327,6 +393,7 @@ int main(void) {
     teste_heap();
     teste_hash_cuckoo();
     teste_avl_linear();
+    teste_skip_list();
     teste_union_find();
     teste_kdtree_bruteforce();
 

@@ -5,8 +5,8 @@
 
 AssignmentEngine::AssignmentEngine(const ConfigLoader& cfg,
                                    int originalTaskCount, int capacity)
-    : hash_(nullptr), cuckoo_(nullptr), avl_(nullptr), linear_(nullptr),
-      uf_(nullptr), naive_(nullptr), kd_(nullptr), bf_(nullptr),
+    : hash_(nullptr), cuckoo_(nullptr), avl_(nullptr), sl_(nullptr),
+      linear_(nullptr), uf_(nullptr), naive_(nullptr), kd_(nullptr), bf_(nullptr),
       original_count_(originalTaskCount),
       capacity_(capacity),
       next_child_id_(originalTaskCount),
@@ -15,8 +15,8 @@ AssignmentEngine::AssignmentEngine(const ConfigLoader& cfg,
       totalWaitTimeSec_(0.0),
       maxWaitTimeSec_(0.0),
       use_naive_index_(false),
+      use_skip_index_(false),
       rng_(12345),
-      uni01_(0.0, 1.0),
       childExec_(60, 480) {
 
     if (capacity_ < originalTaskCount + 1) {
@@ -33,6 +33,7 @@ AssignmentEngine::AssignmentEngine(const ConfigLoader& cfg,
     hash_   = hash_table_create(capacity_ > 8 ? capacity_ : 8);
     cuckoo_ = cuckoo_create(capacity_ > 8 ? capacity_ : 8);
     avl_    = avl_create();
+    sl_     = skiplist_create();
     linear_ = linear_create(capacity_ > 8 ? capacity_ : 8);
     uf_     = uf_create(capacity_);
     naive_  = nc_create(capacity_);
@@ -72,6 +73,7 @@ AssignmentEngine::~AssignmentEngine() {
     hash_table_destroy(hash_);
     cuckoo_destroy(cuckoo_);
     avl_destroy(avl_);
+    skiplist_destroy(sl_);
     linear_destroy(linear_);
     uf_destroy(uf_);
     nc_destroy(naive_);
@@ -86,6 +88,7 @@ void AssignmentEngine::indexInsert(Task* t) {
     hash_table_put(hash_, t->id, t);
     cuckoo_put(cuckoo_, t->id, t);
     avl_insert(avl_, t);
+    skiplist_insert(sl_, t);
     linear_insert(linear_, t);
     /* Indice 2D historico (nao removido na conclusao - serve de base
      * para deteccao de outliers sobre todo o fluxo ja visto). */
@@ -100,6 +103,7 @@ void AssignmentEngine::indexRemoveLive(Task* t) {
     hash_table_remove(hash_, t->id);
     cuckoo_remove(cuckoo_, t->id);
     avl_remove(avl_, t->department, t->priority, t->created_at, t->id);
+    skiplist_remove(sl_, t->department, t->priority, t->created_at, t->id);
     linear_remove(linear_, t->id);
 }
 
@@ -213,9 +217,8 @@ void AssignmentEngine::completeTask(int id, double completionTime,
 
     /* Eventual tarefa-filha (cadeia de geracao). */
     Department alvo;
-    double sorteio = uni01_(rng_);
     if (next_child_id_ < capacity_ &&
-        spawn_.maybeSpawn(t->department, sorteio, alvo)) {
+        spawn_.maybeSpawn(t->department, rng_, alvo)) {
         Task* filha = createChildTask(t, alvo, completionTime);
         if (filha != nullptr) {
             submitTask(filha);
@@ -242,8 +245,7 @@ int AssignmentEngine::rangeQuery(Department d, int pmin, int pmax,
     /* R21: a flag decide qual indice ordenado responde. Os dois sao
      * mantidos identicos em paralelo, entao o RESULTADO e o mesmo; o que
      * muda e o CUSTO - AVL O(log n + k) vs linear O(n). */
-    if (use_naive_index_) {
-        return linear_range_query(linear_, d, pmin, pmax, out, maxOut);
-    }
+    if (use_naive_index_)  return linear_range_query(linear_, d, pmin, pmax, out, maxOut);
+    if (use_skip_index_)   return skiplist_range_query(sl_,    d, pmin, pmax, out, maxOut);
     return avl_range_query(avl_, d, pmin, pmax, out, maxOut);
 }

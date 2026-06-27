@@ -31,14 +31,17 @@ extern "C" {
  * ============================================================= */
 
 struct BenchmarkRow {
-    std::string pair;       /* finalidade comum (lookup, range, ...) */
-    std::string structure;  /* qual implementacao */
-    std::string role;       /* "avancada" ou "ingenua" */
-    int         n;          /* tamanho da entrada */
-    long        ops;        /* nº de operacoes de consulta medidas */
-    double      build_ms;   /* tempo para construir a estrutura com n itens */
-    double      query_ms;   /* tempo total das 'ops' consultas */
-    double      query_us_op;/* tempo medio por consulta (microssegundos) */
+    std::string pair;         /* finalidade comum (lookup, range, ...) */
+    std::string structure;    /* qual implementacao */
+    std::string role;         /* "avancada" ou "ingenua" */
+    int         n;            /* tamanho da entrada */
+    long        ops;          /* nº de operacoes de consulta medidas */
+    double      insert_ms;    /* tempo de insercao dos n itens */
+    double      remove_ms;    /* tempo de remocao dos n itens (0 se n/a) */
+    double      query_ms;     /* tempo total das 'ops' consultas */
+    double      query_us_op;  /* tempo medio por consulta (microssegundos) */
+    double      memory_kb;    /* estimativa de uso de memoria (KB) */
+    double      collision_rate; /* colisoes/n (hash_table) ou rehashes (cuckoo); 0 p/ demais */
 };
 
 class BenchmarkRunner {

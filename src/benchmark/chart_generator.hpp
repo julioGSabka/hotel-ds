@@ -1,0 +1,89 @@
+#ifndef HOTEL_CHART_GENERATOR_HPP
+#define HOTEL_CHART_GENERATOR_HPP
+
+#include <string>
+#include <vector>
+#include "benchmark_runner.hpp"
+
+/* =============================================================
+ *  chart_generator.hpp - gerador de graficos via gnuplot.
+ *
+ *  Produz PNGs em 'charts/' para:
+ *    - 5 pares de benchmark: tempo (insert/query/remove) + us/op + referencia teorica
+ *    - graficos cruzados: memoria e taxa de colisoes
+ *    - 5 restricoes: R2, R9, R12, R18, R21
+ *
+ *  Requer gnuplot no PATH (instalavel: pacman -S mingw-w64-ucrt-x86_64-gnuplot).
+ * ============================================================= */
+
+struct RestrictionChartData {
+    /* R2 - Memoria */
+    long   r2_pico_sem_teto     = 0;
+    long   r2_admissoes_com_teto = 0;
+    double r2_espera_media      = 0.0;
+    double r2_espera_max        = 0.0;
+    int    r2_limite            = 0;
+    int    r2_n                 = 0;
+
+    /* R9 - Processamento */
+    long   r9_tarefas_base  = 0;
+    long   r9_tarefas_ampl  = 0;
+    long   r9_pico_base     = 0;
+    long   r9_pico_ampl     = 0;
+    int    r9_extras        = 0;
+    double r9_mult          = 0.0;
+
+    /* R12 - Latencia */
+    double r12_sem_ms   = 0.0;
+    double r12_com_ms   = 0.0;
+    int    r12_n        = 0;
+    int    r12_lat_cfg  = 0;
+
+    /* R18 - Dados */
+    int r18_total           = 0;
+    int r18_corrompidas     = 0;
+    int r18_det_discard     = 0;
+    int r18_discarded       = 0;
+    int r18_det_quarantine  = 0;
+    int r18_quarantined     = 0;
+    int r18_det_correct     = 0;
+    int r18_corrected       = 0;
+    int r18_falsos_pos      = 0;
+    int r18_perdidas        = 0;
+
+    /* R21 - Algoritmica */
+    double r21_avl_ms    = 0.0;
+    double r21_skip_ms   = 0.0;
+    double r21_linear_ms = 0.0;
+    int    r21_n         = 0;
+    int    r21_q         = 0;
+};
+
+class ChartGenerator {
+public:
+    explicit ChartGenerator(const std::string& outputDir = "charts");
+
+    void generateBenchmarkCharts(const std::vector<BenchmarkRow>& rows) const;
+    void generateRestrictionCharts(const RestrictionChartData& d) const;
+
+private:
+    std::string dir_;
+
+    std::string p(const std::string& name) const;
+    bool gnuplot(const std::string& script) const;
+
+    void chartTempo(const std::string& pair,
+                    const std::vector<BenchmarkRow>& rows) const;
+    void chartMicros(const std::string& pair,
+                     const std::vector<BenchmarkRow>& rows) const;
+    void chartMemoria(const std::vector<BenchmarkRow>& rows) const;
+    void chartColisoes(const std::vector<BenchmarkRow>& rows) const;
+
+    void chartR2(const RestrictionChartData& d) const;
+    void chartR9(const RestrictionChartData& d) const;
+    void chartR12(const RestrictionChartData& d) const;
+    void chartR18(const RestrictionChartData& d) const;
+    void chartR21(const RestrictionChartData& d) const;
+};
+
+#endif /* HOTEL_CHART_GENERATOR_HPP */

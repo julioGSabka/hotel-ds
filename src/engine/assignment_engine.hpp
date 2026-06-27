@@ -23,6 +23,7 @@ extern "C" {
 #include "../core/naive_components.h"
 #include "../core/kdtree.h"
 #include "../core/bruteforce_nn.h"
+#include "../core/skip_list.h"
 }
 
 /* =============================================================
@@ -103,10 +104,12 @@ public:
     int droppedByMemoryLimit() const { return 0; }
 
     /* R21 (Algoritmica): escolhe qual indice ordenado e o "oficial" para
-     * as consultas por faixa - AVL (padrao) ou indice linear ingenuo.
-     * Ambos sao sempre mantidos em paralelo; a flag so muda qual responde. */
-    void setUseNaiveIndex(bool b) { use_naive_index_ = b; }
+     * as consultas por faixa — AVL (padrao), Skip List ou indice linear.
+     * Os tres sao sempre mantidos em paralelo; as flags mudam qual responde. */
+    void setUseNaiveIndex(bool b) { use_naive_index_ = b; if (b) use_skip_index_ = false; }
+    void setUseSkipIndex(bool b)  { use_skip_index_  = b; if (b) use_naive_index_ = false; }
     bool usingNaiveIndex() const { return use_naive_index_; }
+    bool usingSkipIndex()  const { return use_skip_index_; }
 
     /* Consulta por faixa roteada conforme a flag R21. Retorna quantas
      * tarefas foram copiadas em out[] (ate maxOut). */
@@ -114,10 +117,12 @@ public:
                     Task** out, int maxOut) const;
 
     /* --- acessores p/ o loop de simulacao, estatisticas e benchmark --- */
-    HashTable* taskIndex() const { return hash_; }
-    AVLTree*   orderedIndex() const { return avl_; }
-    KDTree*    clusterIndex() const { return kd_; }
-    UnionFind* lineage() const { return uf_; }
+    HashTable*       taskIndex()    const { return hash_; }
+    AVLTree*         orderedIndex() const { return avl_; }
+    SkipList*        skipListIndex() const { return sl_; }
+    KDTree*          clusterIndex() const { return kd_; }
+    UnionFind*       lineage()      const { return uf_; }
+    NaiveComponents* naiveIndex()   const { return naive_; }
 
     int pendingCount(Department d) const { return heap_size(heaps_[d]); }
     int totalPending() const;
@@ -146,6 +151,7 @@ private:
     HashTable*       hash_;
     CuckooHash*      cuckoo_;
     AVLTree*         avl_;
+    SkipList*        sl_;
     LinearIndex*     linear_;
     UnionFind*       uf_;
     NaiveComponents* naive_;
@@ -171,11 +177,11 @@ private:
     double maxWaitTimeSec_;      /* maior espera individual */
 
     bool use_naive_index_;   /* R21: usar indice linear no lugar da AVL */
+    bool use_skip_index_;    /* usar skip list no lugar da AVL */
 
     SpawnRules   spawn_;
     std::mt19937 rng_;
-    std::uniform_real_distribution<double> uni01_;
-    std::uniform_int_distribution<int>     childExec_;
+    std::uniform_int_distribution<int> childExec_;
 };
 
 #endif /* HOTEL_ASSIGNMENT_ENGINE_HPP */

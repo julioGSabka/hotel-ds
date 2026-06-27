@@ -9,6 +9,7 @@ extern "C" {
 #include "../core/hash_table.h"
 #include "../core/cuckoo_hash.h"
 #include "../core/avl_tree.h"
+#include "../core/skip_list.h"
 #include "../core/linear_index.h"
 #include "../core/union_find.h"
 #include "../core/naive_components.h"
@@ -46,16 +47,20 @@ std::vector<Task*> BenchmarkRunner::makePool(int n) {
 /* Monta e adiciona uma linha de resultado. */
 static void emite(std::vector<BenchmarkRow>& out, const char* pair,
                   const char* structure, const char* role, int n, long ops,
-                  double build_ms, double query_ms) {
+                  double insert_ms, double remove_ms, double query_ms,
+                  double memory_kb, double collision_rate) {
     BenchmarkRow r;
     r.pair = pair;
     r.structure = structure;
     r.role = role;
     r.n = n;
     r.ops = ops;
-    r.build_ms = build_ms;
+    r.insert_ms = insert_ms;
+    r.remove_ms = remove_ms;
     r.query_ms = query_ms;
     r.query_us_op = (ops > 0) ? (query_ms * 1000.0 / (double)ops) : 0.0;
+    r.memory_kb = memory_kb;
+    r.collision_rate = collision_rate;
     out.push_back(r);
 }
 
@@ -75,8 +80,13 @@ void BenchmarkRunner::benchLookup(int n, int q, std::vector<BenchmarkRow>& out,
         if (t) g_sink += t->priority;
     }
     double qy_ht = ms_desde(t0);
+    t0 = Clock::now();
+    for (int i = 0; i < n; i++) hash_table_remove(ht, pool[i]->id);
+    double rm_ht = ms_desde(t0);
+    double coll_ht = (n > 0) ? (double)hash_table_collisions(ht) / n : 0.0;
+    double mem_ht  = (double)n * 35.0 / 1024.0;  /* ~35 B/item (bucket ptr + chain node) */
     hash_table_destroy(ht);
-    emite(out, "lookup", "hash_table", "avancada", n, q, b_ht, qy_ht);
+    emite(out, "lookup", "hash_table", "avancada", n, q, b_ht, rm_ht, qy_ht, mem_ht, coll_ht);
 
     /* cuckoo hashing (otimizada) */
     CuckooHash* ck = cuckoo_create(n > 8 ? n : 8);
@@ -89,8 +99,13 @@ void BenchmarkRunner::benchLookup(int n, int q, std::vector<BenchmarkRow>& out,
         if (t) g_sink += t->priority;
     }
     double qy_ck = ms_desde(t0);
+    t0 = Clock::now();
+    for (int i = 0; i < n; i++) cuckoo_remove(ck, pool[i]->id);
+    double rm_ck = ms_desde(t0);
+    double rehash_ck = (double)cuckoo_rehashes(ck);  /* contagem absoluta de rehashes */
+    double mem_ck = (double)n * 40.0 / 1024.0;       /* ~40 B/item (duas tabelas, sem chain) */
     cuckoo_destroy(ck);
-    emite(out, "lookup", "cuckoo_hash", "avancada", n, q, b_ck, qy_ck);
+    emite(out, "lookup", "cuckoo_hash", "avancada", n, q, b_ck, rm_ck, qy_ck, mem_ck, rehash_ck);
 }
 
 /* ---------- range: avl_tree vs linear_index ---------- */
@@ -110,8 +125,13 @@ void BenchmarkRunner::benchRange(int n, int q, std::vector<BenchmarkRow>& out,
         g_sink += got;
     }
     double qy_avl = ms_desde(t0);
+    t0 = Clock::now();
+    for (int i = 0; i < n; i++)
+        avl_remove(avl, pool[i]->department, pool[i]->priority, pool[i]->created_at, pool[i]->id);
+    double rm_avl = ms_desde(t0);
     avl_destroy(avl);
-    emite(out, "range", "avl_tree", "avancada", n, q, b_avl, qy_avl);
+    double mem_avl = (double)n * 56.0 / 1024.0;  /* ~56 B/node (ptrs + campos + balance) */
+    emite(out, "range", "avl_tree", "avancada", n, q, b_avl, rm_avl, qy_avl, mem_avl, 0.0);
 
     /* indice linear ingenuo (R21) */
     LinearIndex* lin = linear_create(n > 8 ? n : 8);
@@ -124,8 +144,32 @@ void BenchmarkRunner::benchRange(int n, int q, std::vector<BenchmarkRow>& out,
         g_sink += got;
     }
     double qy_lin = ms_desde(t0);
+    t0 = Clock::now();
+    for (int i = 0; i < n; i++) linear_remove(lin, pool[i]->id);
+    double rm_lin = ms_desde(t0);
     linear_destroy(lin);
-    emite(out, "range", "linear_index", "ingenua", n, q, b_lin, qy_lin);
+    double mem_lin = (double)n * 24.0 / 1024.0;  /* ~24 B/slot (id + dept + prio + ptr) */
+    emite(out, "range", "linear_index", "ingenua", n, q, b_lin, rm_lin, qy_lin, mem_lin, 0.0);
+
+    /* Skip List — O(log n) esperado, ideia base diferente da AVL */
+    SkipList* sl = skiplist_create();
+    t0 = Clock::now();
+    for (int i = 0; i < n; i++) skiplist_insert(sl, pool[i]);
+    double b_sl = ms_desde(t0);
+    t0 = Clock::now();
+    for (int k = 0; k < q; k++) {
+        int got = skiplist_range_query(sl, (Department)deptD(rng_), 3, 5, buf.data(), n);
+        g_sink += got;
+    }
+    double qy_sl = ms_desde(t0);
+    t0 = Clock::now();
+    for (int i = 0; i < n; i++)
+        skiplist_remove(sl, pool[i]->department, pool[i]->priority,
+                        pool[i]->created_at, pool[i]->id);
+    double rm_sl = ms_desde(t0);
+    skiplist_destroy(sl);
+    double mem_sl = (double)n * 52.0 / 1024.0; /* ~52 B/no: 36B base + 2 ptrs medio x 8B */
+    emite(out, "range", "skip_list", "avancada", n, q, b_sl, rm_sl, qy_sl, mem_sl, 0.0);
 }
 
 /* ---------- connectivity: union_find vs naive_components ---------- */
@@ -152,7 +196,8 @@ void BenchmarkRunner::benchConnectivity(int n, int q,
     for (int k = 0; k < q; k++) g_sink += uf_connected(uf, qa[k], qb[k]);
     double qy_uf = ms_desde(t0);
     uf_destroy(uf);
-    emite(out, "connectivity", "union_find", "avancada", n, q, b_uf, qy_uf);
+    double mem_uf = (double)n * 8.0 / 1024.0;  /* parent[] + rank[]: 2 * n * 4 B */
+    emite(out, "connectivity", "union_find", "avancada", n, q, b_uf, 0.0, qy_uf, mem_uf, 0.0);
 
     /* componentes ingenuos (BFS a cada consulta) */
     NaiveComponents* nc = nc_create(n);
@@ -163,7 +208,8 @@ void BenchmarkRunner::benchConnectivity(int n, int q,
     for (int k = 0; k < q; k++) g_sink += nc_connected(nc, qa[k], qb[k]);
     double qy_nc = ms_desde(t0);
     nc_destroy(nc);
-    emite(out, "connectivity", "naive_components", "ingenua", n, q, b_nc, qy_nc);
+    double mem_nc = (double)n * 32.0 / 1024.0;  /* lista de adj: no(16B) + aresta(16B) */
+    emite(out, "connectivity", "naive_components", "ingenua", n, q, b_nc, 0.0, qy_nc, mem_nc, 0.0);
 }
 
 /* ---------- nearest: kdtree vs bruteforce_nn ---------- */
@@ -187,7 +233,8 @@ void BenchmarkRunner::benchNearest(int n, int q, std::vector<BenchmarkRow>& out,
     }
     double qy_kd = ms_desde(t0);
     kdtree_destroy(kd);
-    emite(out, "nearest", "kdtree", "avancada", n, q, b_kd, qy_kd);
+    double mem_kd = (double)n * 56.0 / 1024.0;  /* ~56 B/node (ptrs + coords + eixo) */
+    emite(out, "nearest", "kdtree", "avancada", n, q, b_kd, 0.0, qy_kd, mem_kd, 0.0);
 
     /* forca bruta */
     BruteForceNN* bf = bfnn_create(n > 8 ? n : 8);
@@ -202,7 +249,8 @@ void BenchmarkRunner::benchNearest(int n, int q, std::vector<BenchmarkRow>& out,
     }
     double qy_bf = ms_desde(t0);
     bfnn_destroy(bf);
-    emite(out, "nearest", "bruteforce_nn", "ingenua", n, q, b_bf, qy_bf);
+    double mem_bf = (double)n * 24.0 / 1024.0;  /* ~24 B/entry (time + prio + ptr) */
+    emite(out, "nearest", "bruteforce_nn", "ingenua", n, q, b_bf, 0.0, qy_bf, mem_bf, 0.0);
 }
 
 /* ---------- findmax: heap vs varredura linear ----------
@@ -212,7 +260,7 @@ void BenchmarkRunner::benchNearest(int n, int q, std::vector<BenchmarkRow>& out,
  * remove => O(n^2). 'ops' = n (numero de extracoes). */
 void BenchmarkRunner::benchFindMax(int n, std::vector<BenchmarkRow>& out,
                                    const std::vector<Task*>& pool) {
-    /* heap */
+    /* heap (O(log n) por extracao = O(n log n) total) */
     Heap* h = heap_create(n > 1 ? n : 1);
     Clock::time_point t0 = Clock::now();
     for (int i = 0; i < n; i++) heap_push(h, pool[i]);
@@ -222,11 +270,12 @@ void BenchmarkRunner::benchFindMax(int n, std::vector<BenchmarkRow>& out,
         Task* t = heap_pop(h);
         g_sink += t->priority;
     }
-    double qy_h = ms_desde(t0);
+    double qy_h = ms_desde(t0);  /* extracao = query + remove combinados */
     heap_destroy(h);
-    emite(out, "findmax", "heap", "avancada", n, n, b_h, qy_h);
+    double mem_h = (double)n * 8.0 / 1024.0;   /* vetor de ponteiros: n * 8 B */
+    emite(out, "findmax", "heap", "avancada", n, n, b_h, qy_h, qy_h, mem_h, 0.0);
 
-    /* varredura linear: copia para um vetor e extrai o maximo n vezes */
+    /* varredura linear: copia para um vetor e extrai o maximo n vezes O(n^2) */
     std::vector<Task*> arr(pool.begin(), pool.end());
     int m = (int)arr.size();
     t0 = Clock::now();
@@ -239,7 +288,8 @@ void BenchmarkRunner::benchFindMax(int n, std::vector<BenchmarkRow>& out,
         m--;
     }
     double qy_lin = ms_desde(t0);
-    emite(out, "findmax", "linear_scan", "ingenua", n, n, b_lin, qy_lin);
+    double mem_lin = (double)n * 8.0 / 1024.0;  /* mesmo: vetor de ponteiros */
+    emite(out, "findmax", "linear_scan", "ingenua", n, n, b_lin, qy_lin, qy_lin, mem_lin, 0.0);
 }
 
 std::vector<BenchmarkRow> BenchmarkRunner::run(const std::vector<int>& sizes,
@@ -267,11 +317,12 @@ bool BenchmarkRunner::writeCsv(const std::string& path,
     if (!out.is_open()) {
         return false;
     }
-    out << "pair,structure,role,n,ops,build_ms,query_ms,query_us_per_op\n";
+    out << "pair,structure,role,n,ops,insert_ms,remove_ms,query_ms,query_us_per_op,memory_kb,collision_rate\n";
     for (const auto& r : rows) {
         out << r.pair << ',' << r.structure << ',' << r.role << ','
             << r.n << ',' << r.ops << ','
-            << r.build_ms << ',' << r.query_ms << ',' << r.query_us_op << '\n';
+            << r.insert_ms << ',' << r.remove_ms << ',' << r.query_ms << ','
+            << r.query_us_op << ',' << r.memory_kb << ',' << r.collision_rate << '\n';
     }
     return true;
 }
