@@ -174,55 +174,74 @@ int main(int argc, char** argv) {
     }
 
     /* --- Operacao analitica 3: deteccao de outliers (k-NN da KD-Tree) ---
-     * Para cada tarefa valida, comparamos seu tempo de execucao com a
-     * media dos k vizinhos mais proximos no indice 2D; |z-score| > Z_LIM
-     * marca uma tarefa atipica. Como o dataset e Uniforme[60,480], o
-     * z-score maximo teorico e ~(480-270)/120 ≈ 1.75; por isso usamos
-     * Z_LIM=1.5 para capturar as tarefas mais discrepantes. Mesmo com
-     * dados uniformes, os vizinhos de um ponto extremo (exec perto de 480
-     * ou perto de 60) podem ter distribuicao assimetrica, produzindo z alto. */
-    std::printf("\n--- Deteccao de outliers (operacao analitica 3: k-NN) ---\n");
+     *
+     * Abordagem dual:
+     *   z_local  = (exec - media_vizinhos) / desvio_vizinhos
+     *              -- capta tarefas que destoam do SEU contexto local
+     *   z_global = (exec - media_global)   / desvio_global
+     *              -- capta tarefas nos extremos da distribuicao inteira
+     *
+     * Score final = max(|z_local|, |z_global|). Necessario porque a
+     * KD-Tree usa (exec_time, priority) com escalas muito diferentes
+     * (range exec=420 >> range prio=4): os vizinhos sempre tem exec
+     * quase identico, tornando z_local pequeno para dados uniformes.
+     * O z_global resolve isso capturando os extremos da distribuicao.
+     * O KD-Tree continua sendo usado para encontrar os vizinhos (z_local
+     * e viz.media/desvio mostrados na tabela). */
+    std::printf("\n--- Deteccao de outliers (operacao analitica 3: k-NN + z-score) ---\n");
     KDTree* kd = engine.clusterIndex();
     const int    K     = 8;
     const double Z_LIM = 1.5;
 
-    struct ZEntry { double absZ; double zscore; const Task* task;
-                    Outlier::Result r; };
+    /* Calcula estatisticas globais de exec_time. */
+    double sumE = 0.0, sumE2 = 0.0;
+    long nv = 0;
+    for (Task* t : engine.ownedTasks()) {
+        if (t->corrupted) continue;
+        double e = (double)t->exec_time_sec;
+        sumE += e; sumE2 += e * e; nv++;
+    }
+    double gMean = (nv > 0) ? sumE / nv : 0.0;
+    double gStd  = (nv > 0) ? std::sqrt(std::max(0.0, sumE2 / nv - gMean * gMean)) : 0.0;
+    std::printf("Estatisticas globais : media=%.1fs  desvio=%.1fs  "
+                "|z|_max_teorico=%.2f\n",
+                gMean, gStd,
+                gStd > 0 ? std::max((480.0 - gMean) / gStd,
+                                    (gMean - 60.0)  / gStd) : 0.0);
+
+    struct ZEntry { double absZ; const Task* task; Outlier::Result r; };
     std::vector<ZEntry> zEntries;
     zEntries.reserve(engine.ownedTasks().size());
 
     long outliers = 0, avaliadas = 0;
     for (Task* t : engine.ownedTasks()) {
         if (t->corrupted) continue;
-        Outlier::Result r = Outlier::analyze(kd, t, K, Z_LIM);
+        Outlier::Result r = Outlier::analyze(kd, t, K, Z_LIM, gMean, gStd);
         avaliadas++;
         if (r.isOutlier) outliers++;
-        if (r.neighborsUsed > 0)
-            zEntries.push_back({std::abs(r.zscore), r.zscore, t, r});
+        zEntries.push_back({std::fabs(r.zscore), t, r});
     }
 
     std::printf("Tarefas avaliadas    : %ld\n", avaliadas);
-    std::printf("Limiar de z-score    : %.1f  (max teorico com dados uniformes ≈ 1.7)\n",
-                Z_LIM);
     std::printf("Outliers (|z|>%.1f)  : %ld (%.2f%%)\n",
                 Z_LIM, outliers, avaliadas ? 100.0 * outliers / avaliadas : 0.0);
 
-    /* Mostra as 5 tarefas mais anomalas, independente de passarem o limiar. */
+    /* Top-5 por score final (sempre exibidos para demonstrar a feature). */
     std::sort(zEntries.begin(), zEntries.end(),
               [](const ZEntry& a, const ZEntry& b){ return a.absZ > b.absZ; });
     std::printf("Top-5 tarefas mais discrepantes:\n");
-    std::printf("  %-8s %-16s %8s %10s %10s %8s\n",
-                "id", "depto", "exec(s)", "viz.media", "viz.desvio", "z-score");
+    std::printf("  %-8s %-16s %8s %10s %8s %8s\n",
+                "id", "depto", "exec(s)", "viz.media", "z-local", "z-global");
     int shown = 0;
     for (const auto& e : zEntries) {
         if (shown++ >= 5) break;
-        std::printf("  %-8d %-16s %8d %10.1f %10.1f %8.2f%s\n",
+        std::printf("  %-8d %-16s %8d %10.1f %8.2f %8.2f%s\n",
                     e.task->id,
                     department_name(e.task->department),
                     e.task->exec_time_sec,
                     e.r.neighborMeanExec,
-                    e.r.neighborStdExec,
-                    e.zscore,
+                    e.r.zLocal,
+                    e.r.zGlobal,
                     e.r.isOutlier ? " [OUTLIER]" : "");
     }
 
