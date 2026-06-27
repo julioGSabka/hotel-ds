@@ -174,8 +174,7 @@ private:
 
     SpawnRules   spawn_;
     std::mt19937 rng_;
-    std::uniform_real_distribution<double> uni01_;
-    std::uniform_int_distribution<int>     childExec_;
+    std::uniform_int_distribution<int> childExec_;
 };
 
 #endif /* HOTEL_ASSIGNMENT_ENGINE_HPP */

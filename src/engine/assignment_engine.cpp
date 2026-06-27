@@ -16,7 +16,6 @@ AssignmentEngine::AssignmentEngine(const ConfigLoader& cfg,
       maxWaitTimeSec_(0.0),
       use_naive_index_(false),
       rng_(12345),
-      uni01_(0.0, 1.0),
       childExec_(60, 480) {
 
     if (capacity_ < originalTaskCount + 1) {
@@ -213,9 +212,8 @@ void AssignmentEngine::completeTask(int id, double completionTime,
 
     /* Eventual tarefa-filha (cadeia de geracao). */
     Department alvo;
-    double sorteio = uni01_(rng_);
     if (next_child_id_ < capacity_ &&
-        spawn_.maybeSpawn(t->department, sorteio, alvo)) {
+        spawn_.maybeSpawn(t->department, rng_, alvo)) {
         Task* filha = createChildTask(t, alvo, completionTime);
         if (filha != nullptr) {
             submitTask(filha);
