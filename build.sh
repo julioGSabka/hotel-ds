@@ -57,13 +57,15 @@ g++ $CXXFLAGS -static -static-libgcc -static-libstdc++ \
   src/engine/assignment_engine.cpp src/engine/data_treatment.cpp \
   build/*.o -o build/restriction_tests.exe -lm
 
-echo ">> dashboard (interface de console)..."
+echo ">> dashboard (FTXUI)..."
 # shellcheck disable=SC2086
-g++ $CXXFLAGS -static -static-libgcc -static-libstdc++ \
+# FTXUI usa pthreads; usamos -static-libgcc/-libstdc++ mas nao -static total
+g++ $CXXFLAGS -static-libgcc -static-libstdc++ \
   src/gui/console_dashboard.cpp \
   src/engine/config_loader.cpp src/engine/data_generator.cpp \
   src/engine/assignment_engine.cpp \
-  build/*.o -o build/dashboard.exe -lm
+  build/*.o -o build/dashboard.exe \
+  -lftxui-component -lftxui-dom -lftxui-screen -lm
 
 echo ">> OK. Binarios em build/. Rode:"
 echo "     ./build/core_demo.exe                    # smoke test do nucleo"
