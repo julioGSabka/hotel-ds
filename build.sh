@@ -1,14 +1,23 @@
 #!/usr/bin/env bash
 # =============================================================
-#  build.sh - compila o projeto sem depender de CMake.
+#  build.sh - compila o projeto (C11 + C++17) sem depender de CMake.
 #
-#  Gera dois binarios em build/:
-#    - core_demo.exe : smoke test do nucleo C (38 checks)
-#    - hotel_sim.exe : simulacao por eventos discretos (console)
+#  Gera em build/:
+#    core_demo.exe        smoke test das 10 estruturas (38/38 checks)
+#    hotel_sim.exe        simulacao por eventos discretos
+#    benchmark.exe        curvas de escalabilidade -> data/ e charts/
+#    restriction_tests.exe  5 testes de restricao -> charts/
+#    dashboard.exe        painel em tempo real (requer FTXUI)
 #
-#  IMPORTANTE (Windows/MSYS2): linkamos a camada C++ de forma ESTATICA
-#  (-static-libstdc++) para evitar que o loader pegue um libstdc++-6.dll
-#  incompativel (ex.: o do Git Bash) e cause SIGSEGV em tempo de execucao.
+#  Dependencias (MSYS2 UCRT64):
+#    pacman -S mingw-w64-ucrt-x86_64-gcc
+#    pacman -S mingw-w64-ucrt-x86_64-ftxui      # dashboard
+#    pacman -S mingw-w64-ucrt-x86_64-gnuplot    # graficos em runtime
+#
+#  IMPORTANTE (Windows/MSYS2): a camada C++ e linkada de forma ESTATICA
+#  (-static-libstdc++) para evitar conflito com libstdc++-6.dll do Git Bash.
+#  benchmark e restriction_tests omitem -static total porque usam popen()
+#  para chamar gnuplot (que requer a CRT dinamica do Windows).
 #
 #  Uso:  bash build.sh        (a partir da raiz do projeto)
 # =============================================================
