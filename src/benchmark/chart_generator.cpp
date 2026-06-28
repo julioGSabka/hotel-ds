@@ -418,64 +418,126 @@ void ChartGenerator::chartR2(const RestrictionChartData& d) const {
 }
 
 void ChartGenerator::chartR9(const RestrictionChartData& d) const {
+    /* yrange com zoom para o painel de dias simulados */
+    double ymin_days = std::min(d.r9_finalday_base_avg, d.r9_finalday_ampl_avg) * 0.997;
+    double ymax_days = std::max(d.r9_finalday_base_avg, d.r9_finalday_ampl_avg) * 1.003;
+    /* garante pelo menos 1% de margem visual se os valores forem identicos */
+    if (ymax_days - ymin_days < 0.01) { ymin_days -= 0.05; ymax_days += 0.05; }
+
     std::ostringstream oss;
-    oss << "$D1 << EOD\n"
-        << "0 " << d.r9_tarefas_base << "\n"
-        << "1 " << d.r9_tarefas_ampl << "\n"
+
+    /* dados compartilhados pelos 4 paineis */
+    oss << "$TASKS << EOD\n"
+        << "\"Baseline\"    " << d.r9_tarefas_base << "\n"
+        << "\"Amplificado\" " << d.r9_tarefas_ampl << "\n"
         << "EOD\n"
-        << "$D2 << EOD\n"
-        << "0 " << d.r9_pico_base << "\n"
-        << "1 " << d.r9_pico_ampl << "\n"
+        << "$PICO << EOD\n"
+        << "\"Baseline\"    " << d.r9_pico_base << "\n"
+        << "\"Amplificado\" " << d.r9_pico_ampl << "\n"
         << "EOD\n"
-        << "set terminal png size 880,520 enhanced font \"Arial,10\"\n"
+        << "$DIAS << EOD\n"
+        << "\"Baseline\"    " << d.r9_finalday_base_avg << "\n"
+        << "\"Amplificado\" " << d.r9_finalday_ampl_avg << "\n"
+        << "EOD\n"
+        << "$WALL << EOD\n"
+        << "\"Baseline\"    " << d.r9_wallclock_base_ms << "\n"
+        << "\"Amplificado\" " << d.r9_wallclock_ampl_ms << "\n"
+        << "EOD\n";
+
+    oss << "set terminal png size 1100,640 enhanced font \"Arial,10\"\n"
         << "set output \"" << p("rest_r9.png") << "\"\n"
         << "set style data histogram\n"
         << "set style histogram clustered gap 1\n"
         << "set style fill solid 0.75 border -1\n"
-        << "set boxwidth 0.6\n"
+        << "set boxwidth 0.7\n"
         << "set grid ytics\n"
-        << "set key off\n"
-        << "set multiplot layout 1,2 title \"R9 - Processamento: carga de pico x"
-        << d.r9_mult << "\"\n"
+        << "set key off\n";
 
-        << "set title \"Total de tarefas\"\n"
+    oss << "set multiplot layout 2,2"
+        << " title \"R9 - Processamento: Carga de Pico x" << d.r9_mult
+        << " (" << d.r9_runs << " rodadas, medias)\"\n";
+
+    /* painel 1 (top-left): total de tarefas */
+    oss << "set title \"Tarefas completadas (total c/ filhas)\"\n"
         << "set ylabel \"Tarefas\"\n"
-        << "set xrange [-0.5:1.5]\n"
-        << "set xtics (\"Baseline\" 0, \"Amplificado\" 1)\n"
-        << "plot $D1 using 1:2 with boxes notitle lc rgb \"#4472C4\"\n"
+        << "set yrange [*:*]\n"
+        << "set xtics rotate by 0 font \",9\"\n"
+        << "plot $TASKS using 2:xticlabels(1) notitle lc rgb \"#4472C4\"\n";
 
-        << "set title \"Pico de fila pendente\"\n"
+    /* painel 2 (top-right): pico de fila */
+    oss << "set title \"Pico de fila pendente\"\n"
         << "set ylabel \"Tarefas pendentes\"\n"
-        << "set xrange [-0.5:1.5]\n"
-        << "set xtics (\"Baseline\" 0, \"Amplificado\" 1)\n"
-        << "plot $D2 using 1:2 with boxes notitle lc rgb \"#ED7D31\"\n"
-        << "unset multiplot\n";
+        << "set yrange [*:*]\n"
+        << "plot $PICO using 2:xticlabels(1) notitle lc rgb \"#ED7D31\"\n";
+
+    /* painel 3 (bottom-left): tempo simulado de conclusao — zoom na diferenca */
+    oss << "set title \"Tempo simulado de conclusao (dias)\"\n"
+        << "set ylabel \"Dias simulados\"\n"
+        << "set yrange [" << ymin_days << ":" << ymax_days << "]\n"
+        << "plot $DIAS using 2:xticlabels(1) notitle lc rgb \"#70AD47\"\n";
+
+    /* painel 4 (bottom-right): wall-clock real da simulacao */
+    oss << "set title \"Wall-clock da simulacao (ms reais)\"\n"
+        << "set ylabel \"Milissegundos\"\n"
+        << "set yrange [0:*]\n"
+        << "plot $WALL using 2:xticlabels(1) notitle lc rgb \"#FFC000\"\n";
+
+    oss << "unset multiplot\n";
 
     gnuplot(oss.str());
     std::printf("  [chart] rest_r9.png\n");
 }
 
 void ChartGenerator::chartR12(const RestrictionChartData& d) const {
-    double esperado = (double)(d.r12_lat_cfg * d.r12_n);
+    double fator = (d.r12_wall_sem_avg > 0) ? d.r12_wall_com_avg / d.r12_wall_sem_avg : 1.0;
+
     std::ostringstream oss;
-    oss << "set terminal png size 700,480 enhanced font \"Arial,10\"\n"
+
+    /* bloco 1: wall-clock sem vs com latencia */
+    oss << "$WALL << EOD\n"
+        << "\"Sem latencia\" " << d.r12_wall_sem_avg  << "\n"
+        << "\"Com latencia\" " << d.r12_wall_com_avg  << "\n"
+        << "EOD\n";
+
+    /* bloco 2: overhead medido vs esperado */
+    oss << "$OVER << EOD\n"
+        << "\"Medido\"   " << d.r12_overhead_avg  << "\n"
+        << "\"Esperado\" " << d.r12_expected_avg  << "\n"
+        << "EOD\n";
+
+    oss << "set terminal png size 1000,500 enhanced font \"Arial,10\"\n"
         << "set output \"" << p("rest_r12.png") << "\"\n"
-        << "set title \"R12 - Latencia de BD de Entrada ("
-        << d.r12_lat_cfg << " ms/leitura, N=" << d.r12_n << ")\"\n"
-        << "set ylabel \"Tempo total (ms)\"\n"
         << "set style data histogram\n"
         << "set style histogram clustered gap 1\n"
         << "set style fill solid 0.75 border -1\n"
-        << "set boxwidth 0.6\n"
+        << "set boxwidth 0.7\n"
         << "set grid ytics\n"
-        << "set key off\n"
-        << "set xtics (\"Sem latencia\" 0, \"Com latencia\" 1, \"Esperado\" 2)\n"
-        << "set xrange [-0.5:2.5]\n"
-        << "plot '-' using 1:2 with boxes notitle lc rgb \"#4472C4\"\n"
-        << "0 " << d.r12_sem_ms << "\n"
-        << "1 " << d.r12_com_ms << "\n"
-        << "2 " << esperado << "\n"
-        << "e\n";
+        << "set key off\n";
+
+    oss << "set multiplot layout 1,2"
+        << " title \"R12 - Latencia de Persistencia Pos-Conclusao"
+        << " (" << d.r12_lat_ms << " ms/conclusao, N=" << d.r12_n
+        << ", " << d.r12_runs << " rodadas)\"\n";
+
+    /* painel esquerdo: wall-clock total (sem vs com) — escala log p/ mostrar diferenca */
+    oss << "set title \"Wall-clock total (media de " << d.r12_runs << " rodadas)\"\n"
+        << "set ylabel \"Milissegundos (escala log)\"\n"
+        << "set logscale y\n"
+        << "set xtics rotate by 0 font \",9\"\n"
+        << "set label 1 sprintf(\"x%.0f\", " << fator << ".0)"
+        << " at 0.5," << (d.r12_wall_com_avg * 0.5)
+        << " center font \",11\" tc rgb \"#C00000\"\n"
+        << "plot $WALL using 2:xticlabels(1) notitle lc rgb \"#4472C4\"\n"
+        << "unset label 1\n";
+
+    /* painel direito: overhead medido vs esperado (escala linear) */
+    oss << "set title \"Overhead: medido vs esperado (N x " << d.r12_lat_ms << " ms)\"\n"
+        << "set ylabel \"Milissegundos\"\n"
+        << "unset logscale y\n"
+        << "set yrange [0:*]\n"
+        << "plot $OVER using 2:xticlabels(1) notitle lc rgb \"#ED7D31\"\n";
+
+    oss << "unset multiplot\n";
 
     gnuplot(oss.str());
     std::printf("  [chart] rest_r12.png\n");
