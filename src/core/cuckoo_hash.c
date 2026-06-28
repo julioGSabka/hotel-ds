@@ -14,7 +14,8 @@ struct CuckooHash {
     Slot* t2;
     int   capacity;   /* tamanho de CADA tabela */
     int   size;       /* total de chaves armazenadas */
-    long  rehashes;   /* metrica */
+    long  rehashes;   /* contagem de reconstrois de tabela */
+    long  kicks;      /* expulsoes (deslocamentos) durante insercao */
 };
 
 /* Duas funcoes de hash distintas, uma por tabela. */
@@ -45,8 +46,9 @@ CuckooHash* cuckoo_create(int capacity) {
         return NULL;
     }
     c->capacity = capacity;
-    c->size = 0;
+    c->size     = 0;
     c->rehashes = 0;
+    c->kicks    = 0;
     return c;
 }
 
@@ -87,7 +89,8 @@ static int insere_cru(CuckooHash* c, int id, Task* t,
                 c->t1[p].id = id; c->t1[p].task = t; c->t1[p].occupied = 1;
                 return 1;
             }
-            /* expulsa o ocupante e passa a carregar ele */
+            /* expulsa o ocupante — conta como colisao */
+            c->kicks++;
             int       eid = c->t1[p].id;
             Task*     et  = c->t1[p].task;
             c->t1[p].id = id; c->t1[p].task = t;
@@ -99,6 +102,7 @@ static int insere_cru(CuckooHash* c, int id, Task* t,
                 c->t2[p].id = id; c->t2[p].task = t; c->t2[p].occupied = 1;
                 return 1;
             }
+            c->kicks++;
             int   eid = c->t2[p].id;
             Task* et  = c->t2[p].task;
             c->t2[p].id = id; c->t2[p].task = t;
@@ -233,4 +237,8 @@ int cuckoo_size(const CuckooHash* c) {
 
 long cuckoo_rehashes(const CuckooHash* c) {
     return c ? c->rehashes : 0;
+}
+
+long cuckoo_kicks(const CuckooHash* c) {
+    return c ? c->kicks : 0;
 }

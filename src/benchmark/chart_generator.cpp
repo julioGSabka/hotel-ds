@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstring>
 #include <sstream>
+#include <iomanip>
 #include <map>
 #include <vector>
 #include <algorithm>
@@ -38,7 +39,6 @@ static const std::map<std::string, std::vector<std::string>> PAIR_STRUCTS = {
     {"range",        {"avl_tree",    "skip_list",    "linear_index"}},
     {"connectivity", {"union_find",  "naive_components"}},
     {"nearest",      {"kdtree",      "bruteforce_nn"}},
-    {"findmax",      {"heap",        "linear_scan"}},
 };
 
 /* Complexidade teorica por estrutura (mesmo indice que PAIR_STRUCTS).
@@ -48,7 +48,6 @@ static const std::map<std::string, std::vector<int>> COMPLEXITY = {
     {"range",        {2, 2, 3}},
     {"connectivity", {1, 3}},
     {"nearest",      {6, 3}},
-    {"findmax",      {2, 3}},
 };
 
 static const char* complexLabel(int c) {
@@ -134,7 +133,18 @@ static std::vector<StructsAtN> extractStructs(const std::string& pair,
 }
 
 /* ============================================================
- * Benchmark chart 1 por par: insert + query + remove (ms vs n)
+ * Benchmark chart 1 por par: tempo (ms vs n)
+ *
+ * lookup/range : plota insert + query + remove
+ *   - Cor codifica a OPERACAO (mesma em todos os pares):
+ *       insert = azul (#4472C4), query = vermelho (#C00000), remove = verde (#4EAA25)
+ *   - Estilo de linha codifica a ESTRUTURA:
+ *       struct 0: solid (dt 1) + circulo (pt 7)
+ *       struct 1: tracejado (dt 4) + triangulo (pt 9)
+ *       struct 2: pontilhado (dt 3) + quadrado (pt 5)
+ *
+ * connectivity/nearest : plota SOMENTE query
+ *   - Cada estrutura tem uma cor propria (foco e a comparacao entre estruturas)
  * ============================================================ */
 void ChartGenerator::chartTempo(const std::string& pair,
                                 const std::vector<BenchmarkRow>& rows) const {
@@ -146,45 +156,103 @@ void ChartGenerator::chartTempo(const std::string& pair,
     auto pts = extractStructs(pair, rows);
     if (pts.empty()) return;
 
+    /* Pares que mostram apenas query (a insercao nao e o foco da comparacao). */
+    bool query_only = (pair == "connectivity" || pair == "nearest");
+
+    /* Cores por operacao (fixas em todos os pares). */
+    static const char* COL_INS = "#4472C4";  /* azul  */
+    static const char* COL_QRY = "#C00000";  /* vermelho escuro */
+    static const char* COL_RM  = "#4EAA25";  /* verde */
+
+    /* Cores por estrutura (para modo query_only). */
+    static const char* COL_STRUCT[] = {"#4472C4", "#C00000", "#70AD47", "#7030A0"};
+
+    /* Estilo de linha por estrutura. */
+    static const int DT_STRUCT[] = {1, 4, 3, 2};
+    static const int PT_STRUCT[] = {7, 9, 5, 11};
+
     std::ostringstream oss;
+
+    /* --- bloco de dados --- */
     oss << "$D << EOD\n# n";
-    for (const auto& s : structs)
-        oss << " " << s << "_ins " << s << "_qry " << s << "_rm";
+    if (query_only) {
+        for (const auto& s : structs) oss << " " << s << "_qry";
+    } else {
+        for (const auto& s : structs) oss << " " << s << "_ins " << s << "_qry " << s << "_rm";
+    }
     oss << "\n";
     for (const auto& pt : pts) {
         oss << pt.n;
         for (int i = 0; i < S; i++) {
             const MetricPoint& m = (i < (int)pt.m.size()) ? pt.m[i] : MetricPoint{};
-            oss << " " << m.insert_ms << " " << m.query_ms << " " << m.remove_ms;
+            if (query_only) {
+                oss << " " << m.query_ms;
+            } else {
+                oss << " " << m.insert_ms << " " << m.query_ms << " " << m.remove_ms;
+            }
         }
         oss << "\n";
     }
     oss << "EOD\n";
 
-    static const int colors[] = {1, 2, 3, 4};
-    static const int ptsym[]  = {7, 5, 9, 11};
+    /* --- titulo e descricao --- */
+    std::string titulo, subtitulo;
+    if (pair == "lookup") {
+        titulo    = "LOOKUP: Insercao, Consulta e Remocao por ID";
+        subtitulo = "hash_table (chaining) vs cuckoo_hash (deslocamento)";
+    } else if (pair == "range") {
+        titulo    = "RANGE: Insercao, Consulta por Faixa e Remocao";
+        subtitulo = "avl_tree vs skip_list vs linear_index  |  faixa prio 3-5";
+    } else if (pair == "connectivity") {
+        titulo    = "CONNECTIVITY: Tempo de Consulta de Conectividade";
+        subtitulo = "union_find O(alfa(n)) vs naive_components O(n+m)";
+    } else {
+        titulo    = "NEAREST: Tempo de Consulta Vizinho Mais Proximo";
+        subtitulo = "kdtree O(sqrt n) vs bruteforce_nn O(n)";
+    }
 
-    oss << "set terminal png size 960,540 enhanced font \"Arial,10\"\n"
+    /* --- cabecalho gnuplot --- */
+    int H = query_only ? 460 : 520;
+    oss << "set terminal png size 1000," << H << " enhanced font \"Arial,10\"\n"
         << "set output \"" << p("bench_" + pair + "_tempo.png") << "\"\n"
-        << "set title \"" << pair << " - Insercao, Consulta e Remocao\"\n"
+        << "set title \"" << titulo << "\\n{/*0.85 " << subtitulo << "}\"\n"
         << "set xlabel \"n (tamanho do dataset)\"\n"
         << "set ylabel \"Tempo (ms)\"\n"
         << "set grid\n"
-        << "set key outside right top font \",9\"\n"
         << "set style data linespoints\n"
+        << "set key outside right center font \",9\" spacing 1.4 samplen 3\n"
         << "plot ";
 
-    for (int i = 0; i < S; i++) {
-        int col_ins = 2 + i * 3;
-        int col_qry = col_ins + 1;
-        int col_rm  = col_ins + 2;
-        int lc = colors[i % 4];
-        int pt = ptsym[i % 4];
-        const std::string& s = structs[i];
-        if (i > 0) oss << ", \\\n     ";
-        oss << "$D using 1:" << col_ins << " title \"" << s << " insert\" lw 2 pt " << pt << " lc " << lc
-            << ", \\\n     $D using 1:" << col_qry << " title \"" << s << " query\"  lw 2 pt " << pt << " lc " << lc << " dt 2"
-            << ", \\\n     $D using 1:" << col_rm  << " title \"" << s << " remove\" lw 2 pt " << pt << " lc " << lc << " dt 3";
+    if (query_only) {
+        /* Uma linha por estrutura, cada uma com cor propria. */
+        for (int i = 0; i < S; i++) {
+            int col = 2 + i;
+            if (i > 0) oss << ", \\\n     ";
+            oss << "$D using 1:" << col
+                << " title \"" << structs[i] << " (query)\""
+                << " lw 2.5 pt " << PT_STRUCT[i % 4]
+                << " lc rgb \"" << COL_STRUCT[i % 4] << "\" dt " << DT_STRUCT[i % 4];
+        }
+    } else {
+        /* Tres linhas por estrutura: insert (azul), query (vermelho), remove (verde).
+         * O estilo de linha (dt + pt) identifica a estrutura. */
+        for (int i = 0; i < S; i++) {
+            int col_ins = 2 + i * 3;
+            int col_qry = col_ins + 1;
+            int col_rm  = col_ins + 2;
+            int dt = DT_STRUCT[i % 4];
+            int pt = PT_STRUCT[i % 4];
+            if (i > 0) oss << ", \\\n     ";
+            oss << "$D using 1:" << col_ins
+                << " title \"" << structs[i] << " — insert\""
+                << " lw 2 pt " << pt << " lc rgb \"" << COL_INS << "\" dt " << dt
+                << ", \\\n     $D using 1:" << col_qry
+                << " title \"" << structs[i] << " — query\""
+                << " lw 2 pt " << pt << " lc rgb \"" << COL_QRY << "\" dt " << dt
+                << ", \\\n     $D using 1:" << col_rm
+                << " title \"" << structs[i] << " — remove\""
+                << " lw 2 pt " << pt << " lc rgb \"" << COL_RM  << "\" dt " << dt;
+        }
     }
     oss << "\n";
 
@@ -193,7 +261,7 @@ void ChartGenerator::chartTempo(const std::string& pair,
 }
 
 /* ============================================================
- * Benchmark chart 2 por par: us/op + linha de referencia teorica
+ * Benchmark chart 2 por par: us/op + curva de referencia teorica
  * ============================================================ */
 void ChartGenerator::chartMicros(const std::string& pair,
                                  const std::vector<BenchmarkRow>& rows) const {
@@ -210,11 +278,19 @@ void ChartGenerator::chartMicros(const std::string& pair,
     if (pts.empty()) return;
 
     double x0 = (double)pts[0].n;
+    int    minN = pts.front().n;
+    int    maxN = pts.back().n;
+
     std::vector<double> y0(S);
     for (int i = 0; i < S; i++) {
         const MetricPoint& m = (i < (int)pts[0].m.size()) ? pts[0].m[i] : MetricPoint{};
         y0[i] = m.us > 0 ? m.us : 1.0;
     }
+
+    /* Cores e estilos por estrutura (mesmo esquema de chartTempo query_only). */
+    static const char* COL_STRUCT[] = {"#4472C4", "#C00000", "#70AD47", "#7030A0"};
+    static const int   DT_STRUCT[]  = {1, 4, 3, 2};
+    static const int   PT_STRUCT[]  = {7, 9, 5, 11};
 
     std::ostringstream oss;
     oss << "$D << EOD\n# n";
@@ -232,30 +308,38 @@ void ChartGenerator::chartMicros(const std::string& pair,
     }
     oss << "EOD\n";
 
-    static const int colors[] = {1, 2, 3, 4};
-    static const int ptsym[]  = {7, 5, 9, 11};
+    std::string titulo;
+    if      (pair == "lookup")       titulo = "LOOKUP: us/consulta + curva teorica  (hash_table vs cuckoo_hash)";
+    else if (pair == "range")        titulo = "RANGE: us/consulta + curva teorica  (avl vs skip vs linear)";
+    else if (pair == "connectivity") titulo = "CONNECTIVITY: us/consulta + curva teorica  (union_find vs naive)";
+    else                             titulo = "NEAREST: us/consulta + curva teorica  (kdtree vs bruteforce)";
 
-    oss << "set terminal png size 960,540 enhanced font \"Arial,10\"\n"
+    /* xrange ajustado ao intervalo real dos dados (evita eixo de 0 a 100000). */
+    oss << "set terminal png size 1000,500 enhanced font \"Arial,10\"\n"
         << "set output \"" << p("bench_" + pair + "_us_op.png") << "\"\n"
-        << "set title \"" << pair << " - Microssegundos por op + referencia teorica\"\n"
-        << "set xlabel \"n (tamanho)\"\n"
-        << "set ylabel \"us / operacao\"\n"
+        << "set title \"" << titulo << "\"\n"
+        << "set xlabel \"n (tamanho do dataset)\"\n"
+        << "set ylabel \"Microssegundos / operacao (us/op)\"\n"
         << "set grid\n"
         << "set logscale x 10\n"
-        << "set key outside right top font \",9\"\n"
+        << "set xrange [" << (int)(minN * 0.70) << ":" << (int)(maxN * 1.45) << "]\n"
+        << "set key outside right center font \",9\" spacing 1.4 samplen 3\n"
         << "set style data linespoints\n"
         << "plot ";
 
     for (int i = 0; i < S; i++) {
         int col_us  = 2 + i * 2;
         int col_ref = col_us + 1;
-        int lc = colors[i % 4];
-        int pt = ptsym[i % 4];
         int c  = (i < (int)comps.size()) ? comps[i] : 3;
         const std::string& s = structs[i];
         if (i > 0) oss << ", \\\n     ";
-        oss << "$D using 1:" << col_us  << " title \"" << s << " (medido)\" lw 2 pt " << pt << " lc " << lc
-            << ", \\\n     $D using 1:" << col_ref << " title \"" << complexLabel(c) << " ref " << s << "\" lw 1 dt 2 lc " << lc << " pt 0";
+        oss << "$D using 1:" << col_us
+            << " title \"" << s << " (medido)\""
+            << " lw 2.5 pt " << PT_STRUCT[i % 4]
+            << " lc rgb \"" << COL_STRUCT[i % 4] << "\" dt " << DT_STRUCT[i % 4]
+            << ", \\\n     $D using 1:" << col_ref
+            << " title \"" << s << " ref " << complexLabel(c) << "\""
+            << " lw 1 dt 2 lc rgb \"" << COL_STRUCT[i % 4] << "\" pt 0";
     }
     oss << "\n";
 
@@ -264,7 +348,14 @@ void ChartGenerator::chartMicros(const std::string& pair,
 }
 
 /* ============================================================
- * Memoria: todas as estruturas no maior n medido
+ * Memoria: barras ordenadas por PAR de comparacao, cada par
+ * com uma cor propria.
+ *
+ * Ordem e cores:
+ *   LOOKUP      (hash_table, cuckoo_hash)   : azul     #4472C4
+ *   RANGE       (avl_tree, skip_list, linear): verde    #70AD47
+ *   CONNECTIVITY(union_find, naive_comp)     : laranja  #ED7D31
+ *   NEAREST     (kdtree, bruteforce_nn)      : roxo     #7030A0
  * ============================================================ */
 void ChartGenerator::chartMemoria(const std::vector<BenchmarkRow>& rows) const {
     if (rows.empty()) return;
@@ -272,36 +363,83 @@ void ChartGenerator::chartMemoria(const std::vector<BenchmarkRow>& rows) const {
     int maxN = 0;
     for (const auto& r : rows) if (r.n > maxN) maxN = r.n;
 
+    /* Coleta memoria no maior n. */
     std::map<std::string, double> mem;
-    for (const auto& r : rows) {
+    for (const auto& r : rows)
         if (r.n == maxN) mem[r.structure] = r.memory_kb;
-    }
     if (mem.empty()) return;
 
+    /* Ordem fixa por par de comparacao. */
+    struct Entry { std::string name; const char* color; const char* pair_label; };
+    static const Entry ORDER[] = {
+        {"hash_table",       "#4472C4", "LOOKUP"},
+        {"cuckoo_hash",      "#4472C4", "LOOKUP"},
+        {"avl_tree",         "#70AD47", "RANGE"},
+        {"skip_list",        "#70AD47", "RANGE"},
+        {"linear_index",     "#70AD47", "RANGE"},
+        {"union_find",       "#ED7D31", "CONNECTIVITY"},
+        {"naive_components", "#ED7D31", "CONNECTIVITY"},
+        {"kdtree",           "#7030A0", "NEAREST"},
+        {"bruteforce_nn",    "#7030A0", "NEAREST"},
+    };
+    static const int N_ORDER = (int)(sizeof(ORDER)/sizeof(ORDER[0]));
+
+    /* Monta lista de (nome, kb, cor) apenas para estruturas presentes. */
+    std::vector<std::tuple<std::string,double,const char*>> entries;
+    for (int i = 0; i < N_ORDER; i++) {
+        auto it = mem.find(ORDER[i].name);
+        if (it != mem.end())
+            entries.emplace_back(ORDER[i].name, it->second, ORDER[i].color);
+    }
+    if (entries.empty()) return;
+
     std::ostringstream oss;
-    oss << "set terminal png size 920,540 enhanced font \"Arial,10\"\n"
+
+    /* Cada barra e plotada individualmente para poder ter cor propria.
+     * Usamos o recurso: plot for [] $D ... — mas como as cores diferem
+     * por entrada, emitimos um bloco "$Dn" por estrutura e unimos com ','. */
+    for (int i = 0; i < (int)entries.size(); i++) {
+        oss << "$D" << i << " << EOD\n"
+            << i << " " << std::get<1>(entries[i]) << "\n"
+            << "EOD\n";
+    }
+
+    oss << "set terminal png size 1020,540 enhanced font \"Arial,10\"\n"
         << "set output \"" << p("bench_memoria.png") << "\"\n"
-        << "set title \"Uso de Memoria Estimado (n=" << maxN << ")\"\n"
-        << "set ylabel \"Memoria (KB)\"\n"
-        << "set style data histogram\n"
-        << "set style histogram clustered gap 1\n"
-        << "set style fill solid 0.75 border -1\n"
-        << "set boxwidth 0.9\n"
+        << "set title \"Uso de Memoria Estimado por Estrutura (n=" << maxN << ")\\n"
+        << "{/*0.8 Cores: azul=lookup | verde=range | laranja=connectivity | roxo=nearest}\"\n"
+        << "set ylabel \"Memoria estimada (KB)\"\n"
+        << "set style data boxes\n"
+        << "set style fill solid 0.80 border -1\n"
+        << "set boxwidth 0.7\n"
         << "set grid ytics\n"
-        << "set xtics rotate by -30\n"
         << "set key off\n"
-        << "$D << EOD\n# estrutura memoria_kb\n";
-    for (const auto& kv : mem)
-        oss << "\"" << kv.first << "\" " << kv.second << "\n";
-    oss << "EOD\n";
-    oss << "plot $D using 2:xticlabels(1) notitle lc rgb \"#4472C4\"\n";
+        << "set xtics (";
+    for (int i = 0; i < (int)entries.size(); i++) {
+        if (i > 0) oss << ", ";
+        oss << "\"" << std::get<0>(entries[i]) << "\" " << i;
+    }
+    oss << ") rotate by -28 font \",9\"\n"
+        << "set yrange [0:*]\n"
+        << "set xrange [-0.7:" << (int)entries.size() - 1 + 0.7 << "]\n"
+        << "plot ";
+    for (int i = 0; i < (int)entries.size(); i++) {
+        if (i > 0) oss << ", \\\n     ";
+        oss << "$D" << i << " using 1:2 notitle lc rgb \"" << std::get<2>(entries[i]) << "\"";
+    }
+    oss << "\n";
 
     gnuplot(oss.str());
     std::printf("  [chart] bench_memoria.png\n");
 }
 
 /* ============================================================
- * Taxa de colisoes (hash_table) e rehashes (cuckoo) vs n
+ * Colisoes por item inserido — hash_table vs cuckoo_hash.
+ *
+ * Ambas as metricas sao agora "colisoes/item":
+ *   hash_table  : colisoes_encadeamento / n
+ *   cuckoo_hash : kicks (expulsoes)     / n
+ * Eixo y unico, comparacao direta.
  * ============================================================ */
 void ChartGenerator::chartColisoes(const std::vector<BenchmarkRow>& rows) const {
     std::map<int, std::pair<double,double>> byN;
@@ -312,25 +450,28 @@ void ChartGenerator::chartColisoes(const std::vector<BenchmarkRow>& rows) const 
     }
     if (byN.empty()) return;
 
+    int minN = byN.begin()->first;
+    int maxN = byN.rbegin()->first;
+
     std::ostringstream oss;
-    oss << "$D << EOD\n# n ht_coll_ratio ck_rehashes\n";
+    oss << "$D << EOD\n# n ht_col_per_item ck_kicks_per_item\n";
     for (const auto& kv : byN)
         oss << kv.first << " " << kv.second.first << " " << kv.second.second << "\n";
     oss << "EOD\n";
 
-    oss << "set terminal png size 920,540 enhanced font \"Arial,10\"\n"
+    oss << "set terminal png size 960,500 enhanced font \"Arial,10\"\n"
         << "set output \"" << p("bench_colisoes.png") << "\"\n"
-        << "set title \"Colisoes (hash_table) e Rehashes (cuckoo_hash)\"\n"
-        << "set xlabel \"n\"\n"
-        << "set ylabel \"Colisoes/n   |   Rehashes (abs)\"\n"
-        << "set y2label \"Rehashes (cuckoo)\"\n"
-        << "set ytics nomirror\n"
-        << "set y2tics\n"
+        << "set title \"Colisoes por item inserido: hash_table vs cuckoo_hash\\n"
+        << "{/*0.8 hash_table: colisoes de encadeamento / n  |  cuckoo_hash: expulsoes (kicks) / n}\"\n"
+        << "set xlabel \"n (tamanho do dataset)\"\n"
+        << "set ylabel \"Colisoes / item\"\n"
+        << "set xrange [" << (int)(minN * 0.75) << ":" << (int)(maxN * 1.30) << "]\n"
+        << "set yrange [0:*]\n"
         << "set grid\n"
-        << "set key outside right top\n"
+        << "set key outside right center font \",9\" spacing 1.5 samplen 3\n"
         << "set style data linespoints\n"
-        << "plot $D using 1:2 title \"hash_table colisoes/n\" lw 2 pt 7 lc 1 axes x1y1, \\\n"
-        << "     $D using 1:3 title \"cuckoo rehashes\"       lw 2 pt 5 lc 2 axes x1y2\n";
+        << "plot $D using 1:2 title \"hash_table  (chaining / n)\" lw 2.5 pt 7 lc rgb \"#4472C4\", \\\n"
+        << "     $D using 1:3 title \"cuckoo_hash (kicks / n)\"     lw 2.5 pt 9 lc rgb \"#ED7D31\" dt 4\n";
 
     gnuplot(oss.str());
     std::printf("  [chart] bench_colisoes.png\n");
@@ -356,102 +497,195 @@ void ChartGenerator::generateBenchmarkCharts(const std::vector<BenchmarkRow>& ro
  * ============================================================ */
 
 void ChartGenerator::chartR2(const RestrictionChartData& d) const {
+    static const char* DN[6] = {
+        "limpeza","manutencao","garagem","lavanderia","serv.quarto","cozinha"
+    };
+
     std::ostringstream oss;
-    oss << "$D1 << EOD\n"
-        << "0 " << d.r2_pico_sem_teto << "\n"
-        << "1 " << d.r2_admissoes_com_teto << "\n"
-        << "EOD\n"
-        << "$D2 << EOD\n"
-        << "0 " << d.r2_espera_media << "\n"
-        << "1 " << d.r2_espera_max << "\n"
-        << "EOD\n"
-        << "set terminal png size 880,520 enhanced font \"Arial,10\"\n"
+
+    /* bloco de dados: pico medio por departamento (sem teto vs com teto) */
+    oss << "$DEPT << EOD\n";
+    for (int i = 0; i < 6; i++) {
+        oss << "\"" << DN[i] << "\" "
+            << d.r2_pico_dept_sem[i] << " " << d.r2_pico_dept_com[i] << "\n";
+    }
+    oss << "EOD\n";
+
+    /* bloco de dados: espera media, max-media e max-absoluta */
+    oss << "$ESP << EOD\n"
+        << "\"Esp.Media\" "   << d.r2_espera_media_avg << "\n"
+        << "\"Max.Media\" "   << d.r2_espera_max_avg   << "\n"
+        << "\"Max.Abs\" "     << d.r2_espera_max_abs   << "\n"
+        << "EOD\n";
+
+    oss << "set terminal png size 1200,520 enhanced font \"Arial,10\"\n"
         << "set output \"" << p("rest_r2.png") << "\"\n"
         << "set style data histogram\n"
         << "set style histogram clustered gap 1\n"
         << "set style fill solid 0.75 border -1\n"
-        << "set boxwidth 0.6\n"
-        << "set grid ytics\n"
+        << "set boxwidth 0.9\n"
+        << "set grid ytics\n";
+
+    oss << "set multiplot title \"R2 - Memoria: Fila de Espera Limitada"
+        << " (teto=" << d.r2_limite
+        << ", N=" << d.r2_n
+        << ", " << d.r2_runs << " rodadas)\"\n";
+
+    /* painel esquerdo (mais largo): pico por departamento */
+    oss << "set size 0.62,1.0\n"
+        << "set origin 0.0,0.0\n"
+        << "set title \"Pico de fila por departamento (media de "
+        << d.r2_runs << " rodadas)\"\n"
+        << "set ylabel \"Tarefas na fila (heap + overflow)\"\n"
+        << "set key top right font \",9\"\n"
+        << "set xtics rotate by -20 font \",9\"\n"
+        << "plot $DEPT using 2:xticlabels(1) title \"Sem teto\" lc rgb \"#4472C4\", \\\n"
+        << "     $DEPT using 3 title \"Com teto (heap+overflow)\" lc rgb \"#ED7D31\"\n";
+
+    /* painel direito: tempo de espera no overflow */
+    oss << "set size 0.38,1.0\n"
+        << "set origin 0.62,0.0\n"
+        << "set title \"Tempo em fila de overflow (s simulados)\"\n"
+        << "set ylabel \"Segundos simulados\"\n"
         << "set key off\n"
-        << "set multiplot layout 1,2 title \"R2 - Memoria: Fila de Espera (teto="
-        << d.r2_limite << ", N=" << d.r2_n << ")\"\n"
+        << "set xtics rotate by -15 font \",9\"\n"
+        << "set style histogram clustered gap 2\n"
+        << "plot $ESP using 2:xticlabels(1) notitle lc rgb \"#70AD47\"\n";
 
-        << "set title \"Tarefas na fila\"\n"
-        << "set ylabel \"Contagem\"\n"
-        << "set xrange [-0.5:1.5]\n"
-        << "set xtics (\"Pico sem teto\" 0, \"Admitidas c/teto\" 1)\n"
-        << "plot $D1 using 1:2 with boxes notitle lc rgb \"#4472C4\"\n"
-
-        << "set title \"Espera por tarefa (s simulados)\"\n"
-        << "set ylabel \"Segundos\"\n"
-        << "set xrange [-0.5:1.5]\n"
-        << "set xtics (\"Media\" 0, \"Maxima\" 1)\n"
-        << "plot $D2 using 1:2 with boxes notitle lc rgb \"#ED7D31\"\n"
-        << "unset multiplot\n";
+    oss << "unset multiplot\n";
 
     gnuplot(oss.str());
     std::printf("  [chart] rest_r2.png\n");
 }
 
 void ChartGenerator::chartR9(const RestrictionChartData& d) const {
+    /* yrange para o painel de dias simulados.
+     * Se os valores originais forem identicos (ou quase), usa [0:*] para evitar
+     * o aviso gnuplot "empty y range" que ele emite ao calcular o autoscale. */
+    bool dias_iguais = (std::fabs(d.r9_finalday_base_avg - d.r9_finalday_ampl_avg) < 0.01);
+    double ymin_days = std::min(d.r9_finalday_base_avg, d.r9_finalday_ampl_avg) * 0.997;
+    double ymax_days = std::max(d.r9_finalday_base_avg, d.r9_finalday_ampl_avg) * 1.003;
+    std::string yrange_dias = dias_iguais ? "[0:*]"
+        : ("[" + std::to_string(ymin_days) + ":" + std::to_string(ymax_days) + "]");
+
     std::ostringstream oss;
-    oss << "$D1 << EOD\n"
-        << "0 " << d.r9_tarefas_base << "\n"
-        << "1 " << d.r9_tarefas_ampl << "\n"
+
+    /* dados compartilhados pelos 4 paineis */
+    oss << "$TASKS << EOD\n"
+        << "\"Baseline\"    " << d.r9_tarefas_base << "\n"
+        << "\"Amplificado\" " << d.r9_tarefas_ampl << "\n"
         << "EOD\n"
-        << "$D2 << EOD\n"
-        << "0 " << d.r9_pico_base << "\n"
-        << "1 " << d.r9_pico_ampl << "\n"
+        << "$PICO << EOD\n"
+        << "\"Baseline\"    " << d.r9_pico_base << "\n"
+        << "\"Amplificado\" " << d.r9_pico_ampl << "\n"
         << "EOD\n"
-        << "set terminal png size 880,520 enhanced font \"Arial,10\"\n"
+        /* quando ambos os dias sao iguais, adiciona epsilon minimo para que o gnuplot
+         * nao calcule range [X:X] vazio e emita aviso — os valores exibidos sao identicos
+         * na pratica (diferenca < 0.0001 dias = ~9 segundos em ~42 anos de simulacao). */
+        << "$DIAS << EOD\n"
+        << "\"Baseline\"    " << d.r9_finalday_base_avg << "\n"
+        << "\"Amplificado\" " << (dias_iguais ? d.r9_finalday_ampl_avg + 0.0001 : d.r9_finalday_ampl_avg) << "\n"
+        << "EOD\n"
+        << "$WALL << EOD\n"
+        << "\"Baseline\"    " << d.r9_wallclock_base_ms << "\n"
+        << "\"Amplificado\" " << d.r9_wallclock_ampl_ms << "\n"
+        << "EOD\n";
+
+    oss << "set terminal png size 1100,640 enhanced font \"Arial,10\"\n"
         << "set output \"" << p("rest_r9.png") << "\"\n"
         << "set style data histogram\n"
         << "set style histogram clustered gap 1\n"
         << "set style fill solid 0.75 border -1\n"
-        << "set boxwidth 0.6\n"
+        << "set boxwidth 0.7\n"
         << "set grid ytics\n"
-        << "set key off\n"
-        << "set multiplot layout 1,2 title \"R9 - Processamento: carga de pico x"
-        << d.r9_mult << "\"\n"
+        << "set key off\n";
 
-        << "set title \"Total de tarefas\"\n"
+    oss << "set multiplot layout 2,2"
+        << " title \"R9 - Processamento: Carga de Pico x" << d.r9_mult
+        << " (" << d.r9_runs << " rodadas, medias)\"\n";
+
+    /* painel 1 (top-left): total de tarefas */
+    oss << "set title \"Tarefas completadas (total c/ filhas)\"\n"
         << "set ylabel \"Tarefas\"\n"
-        << "set xrange [-0.5:1.5]\n"
-        << "set xtics (\"Baseline\" 0, \"Amplificado\" 1)\n"
-        << "plot $D1 using 1:2 with boxes notitle lc rgb \"#4472C4\"\n"
+        << "set yrange [*:*]\n"
+        << "set xtics rotate by 0 font \",9\"\n"
+        << "plot $TASKS using 2:xticlabels(1) notitle lc rgb \"#4472C4\"\n";
 
-        << "set title \"Pico de fila pendente\"\n"
+    /* painel 2 (top-right): pico de fila */
+    oss << "set title \"Pico de fila pendente\"\n"
         << "set ylabel \"Tarefas pendentes\"\n"
-        << "set xrange [-0.5:1.5]\n"
-        << "set xtics (\"Baseline\" 0, \"Amplificado\" 1)\n"
-        << "plot $D2 using 1:2 with boxes notitle lc rgb \"#ED7D31\"\n"
-        << "unset multiplot\n";
+        << "set yrange [*:*]\n"
+        << "plot $PICO using 2:xticlabels(1) notitle lc rgb \"#ED7D31\"\n";
+
+    /* painel 3 (bottom-left): tempo simulado de conclusao */
+    oss << "set title \"Tempo simulado de conclusao (dias)"
+        << (dias_iguais ? "" : " [zoom]") << "\"\n"
+        << "set ylabel \"Dias simulados\"\n"
+        << "set yrange " << yrange_dias << "\n"
+        << "plot $DIAS using 2:xticlabels(1) notitle lc rgb \"#70AD47\"\n";
+
+    /* painel 4 (bottom-right): wall-clock real da simulacao */
+    oss << "set title \"Wall-clock da simulacao (ms reais)\"\n"
+        << "set ylabel \"Milissegundos\"\n"
+        << "set yrange [0:*]\n"
+        << "plot $WALL using 2:xticlabels(1) notitle lc rgb \"#FFC000\"\n";
+
+    oss << "unset multiplot\n";
 
     gnuplot(oss.str());
     std::printf("  [chart] rest_r9.png\n");
 }
 
 void ChartGenerator::chartR12(const RestrictionChartData& d) const {
-    double esperado = (double)(d.r12_lat_cfg * d.r12_n);
+    double fator = (d.r12_wall_sem_avg > 0) ? d.r12_wall_com_avg / d.r12_wall_sem_avg : 1.0;
+
     std::ostringstream oss;
-    oss << "set terminal png size 700,480 enhanced font \"Arial,10\"\n"
+
+    /* bloco 1: wall-clock sem vs com latencia */
+    oss << "$WALL << EOD\n"
+        << "\"Sem latencia\" " << d.r12_wall_sem_avg  << "\n"
+        << "\"Com latencia\" " << d.r12_wall_com_avg  << "\n"
+        << "EOD\n";
+
+    /* bloco 2: overhead medido vs esperado */
+    oss << "$OVER << EOD\n"
+        << "\"Medido\"   " << d.r12_overhead_avg  << "\n"
+        << "\"Esperado\" " << d.r12_expected_avg  << "\n"
+        << "EOD\n";
+
+    oss << "set terminal png size 1000,500 enhanced font \"Arial,10\"\n"
         << "set output \"" << p("rest_r12.png") << "\"\n"
-        << "set title \"R12 - Latencia de BD de Entrada ("
-        << d.r12_lat_cfg << " ms/leitura, N=" << d.r12_n << ")\"\n"
-        << "set ylabel \"Tempo total (ms)\"\n"
         << "set style data histogram\n"
         << "set style histogram clustered gap 1\n"
         << "set style fill solid 0.75 border -1\n"
-        << "set boxwidth 0.6\n"
+        << "set boxwidth 0.7\n"
         << "set grid ytics\n"
-        << "set key off\n"
-        << "set xtics (\"Sem latencia\" 0, \"Com latencia\" 1, \"Esperado\" 2)\n"
-        << "set xrange [-0.5:2.5]\n"
-        << "plot '-' using 1:2 with boxes notitle lc rgb \"#4472C4\"\n"
-        << "0 " << d.r12_sem_ms << "\n"
-        << "1 " << d.r12_com_ms << "\n"
-        << "2 " << esperado << "\n"
-        << "e\n";
+        << "set key off\n";
+
+    oss << "set multiplot layout 1,2"
+        << " title \"R12 - Latencia de Persistencia Pos-Conclusao"
+        << " (" << d.r12_lat_ms << " ms/conclusao, N=" << d.r12_n
+        << ", " << d.r12_runs << " rodadas)\"\n";
+
+    /* painel esquerdo: wall-clock total (sem vs com) — escala log p/ mostrar diferenca */
+    oss << "set title \"Wall-clock total (media de " << d.r12_runs << " rodadas)\"\n"
+        << "set ylabel \"Milissegundos (escala log)\"\n"
+        << "set logscale y\n"
+        << "set xtics rotate by 0 font \",9\"\n"
+        << "set label 1 sprintf(\"x%.0f\", " << (double)fator << ")"
+        << " at 0.5," << (d.r12_wall_com_avg * 0.5)
+        << " center font \",11\" tc rgb \"#C00000\"\n"
+        << "plot $WALL using 2:xticlabels(1) notitle lc rgb \"#4472C4\"\n"
+        << "unset label 1\n";
+
+    /* painel direito: overhead medido vs esperado (escala linear) */
+    oss << "set title \"Overhead: medido vs esperado (N x " << d.r12_lat_ms << " ms)\"\n"
+        << "set ylabel \"Milissegundos\"\n"
+        << "unset logscale y\n"
+        << "set yrange [0:*]\n"
+        << "plot $OVER using 2:xticlabels(1) notitle lc rgb \"#ED7D31\"\n";
+
+    oss << "unset multiplot\n";
 
     gnuplot(oss.str());
     std::printf("  [chart] rest_r12.png\n");
@@ -499,31 +733,67 @@ void ChartGenerator::chartR18(const RestrictionChartData& d) const {
 }
 
 void ChartGenerator::chartR21(const RestrictionChartData& d) const {
-    double ratio_sl  = (d.r21_avl_ms > 0) ? d.r21_skip_ms   / d.r21_avl_ms : 0.0;
-    double ratio_lin = (d.r21_avl_ms > 0) ? d.r21_linear_ms / d.r21_avl_ms : 0.0;
+    /* μs por consulta (media) */
+    double us_avl  = (d.r21_q > 0) ? 1000.0 * d.r21_avl_ms   / d.r21_q : 0.0;
+    double us_skip = (d.r21_q > 0) ? 1000.0 * d.r21_skip_ms  / d.r21_q : 0.0;
+    double us_lin  = (d.r21_q > 0) ? 1000.0 * d.r21_linear_ms / d.r21_q : 0.0;
+
+    /* CV (coeficiente de variacao) */
+    double cv_avl  = (d.r21_avl_ms   > 0) ? 100.0 * d.r21_avl_ms_std  / d.r21_avl_ms   : 0.0;
+    double cv_skip = (d.r21_skip_ms  > 0) ? 100.0 * d.r21_skip_ms_std / d.r21_skip_ms  : 0.0;
+    double cv_lin  = (d.r21_linear_ms > 0) ? 100.0 * d.r21_lin_ms_std / d.r21_linear_ms : 0.0;
+
+    /* errorbars: ±1σ (usando 3 colunas: x, avg, std — formato simetrico) */
+    double ymax = (d.r21_linear_ms + d.r21_lin_ms_std) * 1.22;
+
+    /* posicoes dos rotulos de ratio acima das barras (acima do topo da barra+erro) */
+    double y_skip_lbl = (d.r21_skip_ms  + d.r21_skip_ms_std) + ymax * 0.04;
+    double y_lin_lbl  = (d.r21_linear_ms + d.r21_lin_ms_std) + ymax * 0.04;
+
+    /* posicoes dos rotulos µs/op dentro das barras */
+    double y_avl_inner  = d.r21_avl_ms   * 0.45;
+    double y_skip_inner = d.r21_skip_ms  * 0.45;
+    double y_lin_inner  = d.r21_linear_ms * 0.45;
+
     std::ostringstream oss;
-    oss << "set terminal png size 760,480 enhanced font \"Arial,10\"\n"
+    oss << std::fixed << std::setprecision(2);
+    oss << "set terminal png size 960,520 enhanced font \"Arial,10\"\n"
         << "set output \"" << p("rest_r21.png") << "\"\n"
-        << "set title \"R21 - Algoritmica: AVL vs Skip List vs Linear ("
-        << d.r21_n << " itens, " << d.r21_q << " consultas)\"\n"
-        << "set ylabel \"Tempo total (ms)\"\n"
-        << "set style data histogram\n"
-        << "set style histogram clustered gap 1\n"
+        << "set title \"R21 - Algoritmica: AVL vs SkipList vs Linear\\n"
+        << "{/*0.85 N=" << d.r21_n << " itens, Q=" << d.r21_q
+        << " consultas/rodada, " << d.r21_runs << " rodadas | faixa prio 3-5}\"\n"
+        << "set ylabel \"Tempo total das " << d.r21_q << " consultas (ms) — media de "
+        << d.r21_runs << " rodadas\"\n"
         << "set style fill solid 0.75 border -1\n"
-        << "set boxwidth 0.6\n"
+        << "set boxwidth 0.70\n"
         << "set grid ytics\n"
         << "set key off\n"
-        << "set xtics (\"AVL O(log n)\" 0, \"SkipList O(log n)\" 1, \"Linear O(n)\" 2)\n"
         << "set xrange [-0.5:2.5]\n"
-        << "set label 1 sprintf(\"x%.1f\", " << ratio_sl  << ") at 1.0,"
-        << (d.r21_skip_ms   * 1.05) << " center font \",11\"\n"
-        << "set label 2 sprintf(\"x%.1f\", " << ratio_lin << ") at 2.0,"
-        << (d.r21_linear_ms * 1.05) << " center font \",11\"\n"
-        << "plot '-' using 1:2 with boxes notitle lc rgb \"#4472C4\"\n"
-        << "0 " << d.r21_avl_ms    << "\n"
-        << "1 " << d.r21_skip_ms   << "\n"
-        << "2 " << d.r21_linear_ms << "\n"
-        << "e\n";
+        << "set yrange [0:" << ymax << "]\n"
+        << "set xtics (\"AVL\\nO(log n+k)\" 0, \"SkipList\\nO(log n+k)\" 1, \"Linear\\nO(n)\" 2)\n"
+        /* ratio vs AVL */
+        << "set label 1 sprintf(\"x%.2f vs AVL\", " << d.r21_ratio_sl_avg
+        << ") at 1.0," << y_skip_lbl << " center font \",10\"\n"
+        << "set label 2 sprintf(\"x%.2f vs AVL\", " << d.r21_ratio_lin_avg
+        << ") at 2.0," << y_lin_lbl  << " center font \",10\"\n"
+        /* µs/op dentro de cada barra */
+        << "set label 3 sprintf(\"%.1f us/q\\nCV=%.1f%%\", "
+        << us_avl << "," << cv_avl  << ") at 0.0," << y_avl_inner  << " center font \",9\"\n"
+        << "set label 4 sprintf(\"%.1f us/q\\nCV=%.1f%%\", "
+        << us_skip << "," << cv_skip << ") at 1.0," << y_skip_inner << " center font \",9\"\n"
+        << "set label 5 sprintf(\"%.1f us/q\\nCV=%.1f%%\", "
+        << us_lin  << "," << cv_lin  << ") at 2.0," << y_lin_inner  << " center font \",9\"\n"
+        /* nota sobre barras de erro */
+        << "set label 6 \"Barras de erro: media +/- 1 sigma (" << d.r21_runs
+        << " rodadas)\" at -0.45," << ymax * 0.97 << " left font \",8\"\n"
+        /* 3 series separadas para colorir individualmente.
+         * Formato (x, avg, sigma): boxerrorbars 3-colunas desenha barras +-sigma. */
+        << "plot '-' using 1:2:3 with boxerrorbars notitle lc rgb \"#4472C4\", "
+        << "     '-' using 1:2:3 with boxerrorbars notitle lc rgb \"#70AD47\", "
+        << "     '-' using 1:2:3 with boxerrorbars notitle lc rgb \"#ED7D31\"\n"
+        << "0 " << d.r21_avl_ms    << " " << d.r21_avl_ms_std  << "\ne\n"
+        << "1 " << d.r21_skip_ms   << " " << d.r21_skip_ms_std << "\ne\n"
+        << "2 " << d.r21_linear_ms << " " << d.r21_lin_ms_std  << "\ne\n";
 
     gnuplot(oss.str());
     std::printf("  [chart] rest_r21.png\n");

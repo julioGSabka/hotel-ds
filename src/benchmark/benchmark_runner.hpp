@@ -49,9 +49,10 @@ public:
     explicit BenchmarkRunner(unsigned seed = 2026);
 
     /* Roda todos os pares para cada tamanho em 'sizes', com
-     * 'queriesPerSize' consultas por medicao. */
+     * 'queriesPerSize' consultas por medicao, repetindo 'runs' vezes
+     * para tirar medias confiaveis. */
     std::vector<BenchmarkRow> run(const std::vector<int>& sizes,
-                                  int queriesPerSize);
+                                  int queriesPerSize, int runs = 5);
 
     /* Grava as linhas em CSV (sobrescreve). Retorna false se falhar. */
     bool writeCsv(const std::string& path,
@@ -62,14 +63,12 @@ private:
      * ao fim de cada tamanho). */
     std::vector<Task*> makePool(int n);
 
-    void benchLookup(int n, int q, std::vector<BenchmarkRow>& out,
+    void benchLookup(int n, int q, int runs, std::vector<BenchmarkRow>& out,
                      const std::vector<Task*>& pool);
-    void benchRange(int n, int q, std::vector<BenchmarkRow>& out,
+    void benchRange(int n, int q, int runs, std::vector<BenchmarkRow>& out,
                     const std::vector<Task*>& pool);
-    void benchConnectivity(int n, int q, std::vector<BenchmarkRow>& out);
-    void benchNearest(int n, int q, std::vector<BenchmarkRow>& out,
-                      const std::vector<Task*>& pool);
-    void benchFindMax(int n, std::vector<BenchmarkRow>& out,
+    void benchConnectivity(int n, int q, int runs, std::vector<BenchmarkRow>& out);
+    void benchNearest(int n, int q, int runs, std::vector<BenchmarkRow>& out,
                       const std::vector<Task*>& pool);
 
     std::mt19937 rng_;

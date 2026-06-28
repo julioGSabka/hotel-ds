@@ -17,27 +17,41 @@
  * ============================================================= */
 
 struct RestrictionChartData {
-    /* R2 - Memoria */
-    long   r2_pico_sem_teto     = 0;
-    long   r2_admissoes_com_teto = 0;
-    double r2_espera_media      = 0.0;
-    double r2_espera_max        = 0.0;
-    int    r2_limite            = 0;
+    /* R2 - Memoria (multi-rodada, todos os departamentos) */
     int    r2_n                 = 0;
+    int    r2_limite            = 0;
+    int    r2_runs              = 0;
+    double r2_pico_sem_teto_avg = 0.0;   /* pico total medio (sem teto) */
+    double r2_pico_com_teto_avg = 0.0;   /* pico total medio (com teto) */
+    double r2_admissoes_avg     = 0.0;   /* admitidas via overflow (media/rodada) */
+    double r2_espera_media_avg  = 0.0;   /* espera media por tarefa (media das rodadas) */
+    double r2_espera_max_avg    = 0.0;   /* espera max por rodada (media) */
+    double r2_espera_max_abs    = 0.0;   /* espera max absoluta (pior rodada) */
+    double r2_pico_dept_sem[6]  = {};    /* pico medio por departamento — sem teto */
+    double r2_pico_dept_com[6]  = {};    /* pico medio por departamento — com teto */
 
-    /* R9 - Processamento */
-    long   r9_tarefas_base  = 0;
-    long   r9_tarefas_ampl  = 0;
-    long   r9_pico_base     = 0;
-    long   r9_pico_ampl     = 0;
-    int    r9_extras        = 0;
-    double r9_mult          = 0.0;
+    /* R9 - Processamento (multi-rodada) */
+    long   r9_tarefas_base       = 0;    /* media de tarefas completadas — baseline */
+    long   r9_tarefas_ampl       = 0;    /* media de tarefas completadas — amplificado */
+    long   r9_pico_base          = 0;    /* media do pico de fila — baseline */
+    long   r9_pico_ampl          = 0;    /* media do pico de fila — amplificado */
+    int    r9_extras             = 0;    /* media de tarefas extras inseridas no pico */
+    double r9_mult               = 0.0;
+    int    r9_runs               = 0;
+    double r9_finalday_base_avg  = 0.0;  /* tempo simulado de conclusao (dias) — baseline */
+    double r9_finalday_ampl_avg  = 0.0;  /* tempo simulado de conclusao (dias) — amplificado */
+    double r9_wallclock_base_ms  = 0.0;  /* wall-clock da simulacao (ms) — baseline */
+    double r9_wallclock_ampl_ms  = 0.0;  /* wall-clock da simulacao (ms) — amplificado */
 
-    /* R12 - Latencia */
-    double r12_sem_ms   = 0.0;
-    double r12_com_ms   = 0.0;
-    int    r12_n        = 0;
-    int    r12_lat_cfg  = 0;
+    /* R12 - Latencia (multi-rodada, simulacao completa do hotel) */
+    int    r12_n               = 0;    /* tarefas originais por rodada */
+    int    r12_lat_ms          = 0;    /* latencia por conclusao (ms) */
+    int    r12_runs            = 0;
+    double r12_completions_avg = 0.0;  /* media de conclusoes (orig + filhas) */
+    double r12_wall_sem_avg    = 0.0;  /* wall-clock sem latencia (ms) */
+    double r12_wall_com_avg    = 0.0;  /* wall-clock com latencia (ms) */
+    double r12_overhead_avg    = 0.0;  /* overhead medido = com - sem (ms) */
+    double r12_expected_avg    = 0.0;  /* overhead esperado = conclusoes x lat_ms */
 
     /* R18 - Dados */
     int r18_total           = 0;
@@ -51,12 +65,24 @@ struct RestrictionChartData {
     int r18_falsos_pos      = 0;
     int r18_perdidas        = 0;
 
-    /* R21 - Algoritmica */
-    double r21_avl_ms    = 0.0;
-    double r21_skip_ms   = 0.0;
-    double r21_linear_ms = 0.0;
-    int    r21_n         = 0;
-    int    r21_q         = 0;
+    /* R21 - Algoritmica (multi-rodada) */
+    int    r21_n             = 0;
+    int    r21_q             = 0;
+    int    r21_runs          = 0;
+    double r21_avl_ms        = 0.0;   /* media das rodadas */
+    double r21_skip_ms       = 0.0;   /* media das rodadas */
+    double r21_linear_ms     = 0.0;   /* media das rodadas */
+    double r21_avl_ms_min    = 0.0;
+    double r21_avl_ms_max    = 0.0;
+    double r21_avl_ms_std    = 0.0;
+    double r21_skip_ms_min   = 0.0;
+    double r21_skip_ms_max   = 0.0;
+    double r21_skip_ms_std   = 0.0;
+    double r21_lin_ms_min    = 0.0;
+    double r21_lin_ms_max    = 0.0;
+    double r21_lin_ms_std    = 0.0;
+    double r21_ratio_sl_avg  = 0.0;   /* media de skip_ms/avl_ms por rodada */
+    double r21_ratio_lin_avg = 0.0;   /* media de lin_ms/avl_ms por rodada */
 };
 
 class ChartGenerator {
