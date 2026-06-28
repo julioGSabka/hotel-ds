@@ -24,8 +24,7 @@ extern "C" {
  *   - DEPARTAMENTO: distribuicao categorica ponderada pelo numero de
  *     funcionarios (departamentos maiores recebem mais tarefas).
  *   - PRIORIDADE (1..5): categorica com mais massa no meio.
- *   - TEMPO DE EXECUCAO: distribuicao Gamma (positiva, assimetrica a
- *     direita) - boa para duracoes de servico.
+ *   - TEMPO DE EXECUCAO: distribuicao Uniforme, varia entre 1min a 2hr.
  *
  *  As Task* geradas NAO sao liberadas aqui: a posse passa para o
  *  AssignmentEngine quando ele as adota via submitTask (ver Secao 12).
