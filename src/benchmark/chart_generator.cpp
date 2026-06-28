@@ -501,9 +501,22 @@ void ChartGenerator::chartR2(const RestrictionChartData& d) const {
         "limpeza","manutencao","garagem","lavanderia","serv.quarto","cozinha"
     };
 
+    /* Calcula yranges explicitamente — evita aviso gnuplot "empty y range"
+     * quando todos os valores de um painel forem identicos. */
+    double dept_max = 0.0;
+    for (int i = 0; i < 6; i++) {
+        dept_max = std::max(dept_max, d.r2_pico_dept_sem[i]);
+        dept_max = std::max(dept_max, d.r2_pico_dept_com[i]);
+    }
+    if (dept_max <= 0.0) dept_max = 1.0;
+    double dept_top = dept_max * 1.20;
+
+    double esp_max = std::max({d.r2_espera_media_avg, d.r2_espera_max_avg, d.r2_espera_max_abs});
+    if (esp_max <= 0.0) esp_max = 1.0;
+    double esp_top = esp_max * 1.20;
+
     std::ostringstream oss;
 
-    /* bloco de dados: pico medio por departamento (sem teto vs com teto) */
     oss << "$DEPT << EOD\n";
     for (int i = 0; i < 6; i++) {
         oss << "\"" << DN[i] << "\" "
@@ -511,7 +524,6 @@ void ChartGenerator::chartR2(const RestrictionChartData& d) const {
     }
     oss << "EOD\n";
 
-    /* bloco de dados: espera media, max-media e max-absoluta */
     oss << "$ESP << EOD\n"
         << "\"Esp.Media\" "   << d.r2_espera_media_avg << "\n"
         << "\"Max.Media\" "   << d.r2_espera_max_avg   << "\n"
@@ -531,22 +543,22 @@ void ChartGenerator::chartR2(const RestrictionChartData& d) const {
         << ", N=" << d.r2_n
         << ", " << d.r2_runs << " rodadas)\"\n";
 
-    /* painel esquerdo (mais largo): pico por departamento */
     oss << "set size 0.62,1.0\n"
         << "set origin 0.0,0.0\n"
         << "set title \"Pico de fila por departamento (media de "
         << d.r2_runs << " rodadas)\"\n"
         << "set ylabel \"Tarefas na fila (heap + overflow)\"\n"
+        << "set yrange [0:" << dept_top << "]\n"
         << "set key top right font \",9\"\n"
         << "set xtics rotate by -20 font \",9\"\n"
         << "plot $DEPT using 2:xticlabels(1) title \"Sem teto\" lc rgb \"#4472C4\", \\\n"
         << "     $DEPT using 3 title \"Com teto (heap+overflow)\" lc rgb \"#ED7D31\"\n";
 
-    /* painel direito: tempo de espera no overflow */
     oss << "set size 0.38,1.0\n"
         << "set origin 0.62,0.0\n"
         << "set title \"Tempo em fila de overflow (s simulados)\"\n"
         << "set ylabel \"Segundos simulados\"\n"
+        << "set yrange [0:" << esp_top << "]\n"
         << "set key off\n"
         << "set xtics rotate by -15 font \",9\"\n"
         << "set style histogram clustered gap 2\n"
@@ -558,19 +570,33 @@ void ChartGenerator::chartR2(const RestrictionChartData& d) const {
     std::printf("  [chart] rest_r2.png\n");
 }
 
+/* Calcula yrange completamente explicito a partir de dois valores para evitar
+ * o aviso gnuplot "empty y range" que ele dispara ao autoscalar dados identicos.
+ * Nunca usa '*'; sempre retorna [min:max] com folga de 10% acima. */
+static std::string yrangeR9(double a, double b, bool from_zero = true) {
+    double lo = from_zero ? 0.0 : std::min(a, b) * 0.97;
+    double hi = std::max(a, b);
+    if (hi <= 0.0) hi = 1.0;                   /* garante range nao-vazio */
+    if (std::fabs(hi - lo) < 1e-9) hi = lo + 1.0; /* identicos: abre 1 unidade */
+    hi *= 1.10;
+    std::ostringstream s;
+    s << "[" << lo << ":" << hi << "]";
+    return s.str();
+}
+
 void ChartGenerator::chartR9(const RestrictionChartData& d) const {
-    /* yrange para o painel de dias simulados.
-     * Se os valores originais forem identicos (ou quase), usa [0:*] para evitar
-     * o aviso gnuplot "empty y range" que ele emite ao calcular o autoscale. */
+    /* Todos os ranges calculados em C++ — gnuplot nao usa autoscale (*) em nenhum painel. */
+    std::string yr_tasks = yrangeR9((double)d.r9_tarefas_base, (double)d.r9_tarefas_ampl);
+    std::string yr_pico  = yrangeR9((double)d.r9_pico_base,    (double)d.r9_pico_ampl);
+    std::string yr_wall  = yrangeR9(d.r9_wallclock_base_ms,    d.r9_wallclock_ampl_ms);
+
     bool dias_iguais = (std::fabs(d.r9_finalday_base_avg - d.r9_finalday_ampl_avg) < 0.01);
-    double ymin_days = std::min(d.r9_finalday_base_avg, d.r9_finalday_ampl_avg) * 0.997;
-    double ymax_days = std::max(d.r9_finalday_base_avg, d.r9_finalday_ampl_avg) * 1.003;
-    std::string yrange_dias = dias_iguais ? "[0:*]"
-        : ("[" + std::to_string(ymin_days) + ":" + std::to_string(ymax_days) + "]");
+    std::string yr_dias  = dias_iguais
+        ? yrangeR9(d.r9_finalday_base_avg, d.r9_finalday_base_avg, /*from_zero=*/true)
+        : yrangeR9(d.r9_finalday_base_avg, d.r9_finalday_ampl_avg, /*from_zero=*/false);
 
     std::ostringstream oss;
 
-    /* dados compartilhados pelos 4 paineis */
     oss << "$TASKS << EOD\n"
         << "\"Baseline\"    " << d.r9_tarefas_base << "\n"
         << "\"Amplificado\" " << d.r9_tarefas_ampl << "\n"
@@ -579,12 +605,9 @@ void ChartGenerator::chartR9(const RestrictionChartData& d) const {
         << "\"Baseline\"    " << d.r9_pico_base << "\n"
         << "\"Amplificado\" " << d.r9_pico_ampl << "\n"
         << "EOD\n"
-        /* quando ambos os dias sao iguais, adiciona epsilon minimo para que o gnuplot
-         * nao calcule range [X:X] vazio e emita aviso — os valores exibidos sao identicos
-         * na pratica (diferenca < 0.0001 dias = ~9 segundos em ~42 anos de simulacao). */
         << "$DIAS << EOD\n"
         << "\"Baseline\"    " << d.r9_finalday_base_avg << "\n"
-        << "\"Amplificado\" " << (dias_iguais ? d.r9_finalday_ampl_avg + 0.0001 : d.r9_finalday_ampl_avg) << "\n"
+        << "\"Amplificado\" " << d.r9_finalday_ampl_avg << "\n"
         << "EOD\n"
         << "$WALL << EOD\n"
         << "\"Baseline\"    " << d.r9_wallclock_base_ms << "\n"
@@ -604,30 +627,26 @@ void ChartGenerator::chartR9(const RestrictionChartData& d) const {
         << " title \"R9 - Processamento: Carga de Pico x" << d.r9_mult
         << " (" << d.r9_runs << " rodadas, medias)\"\n";
 
-    /* painel 1 (top-left): total de tarefas */
     oss << "set title \"Tarefas completadas (total c/ filhas)\"\n"
         << "set ylabel \"Tarefas\"\n"
-        << "set yrange [*:*]\n"
+        << "set yrange " << yr_tasks << "\n"
         << "set xtics rotate by 0 font \",9\"\n"
         << "plot $TASKS using 2:xticlabels(1) notitle lc rgb \"#4472C4\"\n";
 
-    /* painel 2 (top-right): pico de fila */
     oss << "set title \"Pico de fila pendente\"\n"
         << "set ylabel \"Tarefas pendentes\"\n"
-        << "set yrange [*:*]\n"
+        << "set yrange " << yr_pico << "\n"
         << "plot $PICO using 2:xticlabels(1) notitle lc rgb \"#ED7D31\"\n";
 
-    /* painel 3 (bottom-left): tempo simulado de conclusao */
     oss << "set title \"Tempo simulado de conclusao (dias)"
         << (dias_iguais ? "" : " [zoom]") << "\"\n"
         << "set ylabel \"Dias simulados\"\n"
-        << "set yrange " << yrange_dias << "\n"
+        << "set yrange " << yr_dias << "\n"
         << "plot $DIAS using 2:xticlabels(1) notitle lc rgb \"#70AD47\"\n";
 
-    /* painel 4 (bottom-right): wall-clock real da simulacao */
     oss << "set title \"Wall-clock da simulacao (ms reais)\"\n"
         << "set ylabel \"Milissegundos\"\n"
-        << "set yrange [0:*]\n"
+        << "set yrange " << yr_wall << "\n"
         << "plot $WALL using 2:xticlabels(1) notitle lc rgb \"#FFC000\"\n";
 
     oss << "unset multiplot\n";
@@ -679,10 +698,12 @@ void ChartGenerator::chartR12(const RestrictionChartData& d) const {
         << "unset label 1\n";
 
     /* painel direito: overhead medido vs esperado (escala linear) */
+    double over_top = std::max(d.r12_overhead_avg, d.r12_expected_avg) * 1.20;
+    if (over_top <= 0.0) over_top = 1.0;
     oss << "set title \"Overhead: medido vs esperado (N x " << d.r12_lat_ms << " ms)\"\n"
         << "set ylabel \"Milissegundos\"\n"
         << "unset logscale y\n"
-        << "set yrange [0:*]\n"
+        << "set yrange [0:" << over_top << "]\n"
         << "plot $OVER using 2:xticlabels(1) notitle lc rgb \"#ED7D31\"\n";
 
     oss << "unset multiplot\n";
@@ -692,6 +713,21 @@ void ChartGenerator::chartR12(const RestrictionChartData& d) const {
 }
 
 void ChartGenerator::chartR18(const RestrictionChartData& d) const {
+    /* Calcula yranges explicitamente para evitar "empty y range" quando
+     * todos os valores de deteccao sao identicos (deteccao perfeita = 100%). */
+    double d1_max = std::max({(double)d.r18_det_discard,
+                              (double)d.r18_det_quarantine,
+                              (double)d.r18_det_correct});
+    if (d1_max <= 0.0) d1_max = 1.0;
+    double d1_top = d1_max * 1.20;
+
+    double d2_max = std::max({(double)d.r18_corrompidas,
+                              (double)d.r18_det_correct,
+                              (double)d.r18_falsos_pos,
+                              (double)d.r18_perdidas});
+    if (d2_max <= 0.0) d2_max = 1.0;
+    double d2_top = d2_max * 1.20;
+
     std::ostringstream oss;
     oss << "$D1 << EOD\n"
         << "0 " << d.r18_det_discard << "\n"
@@ -717,12 +753,14 @@ void ChartGenerator::chartR18(const RestrictionChartData& d) const {
 
         << "set title \"Detectadas por estrategia\"\n"
         << "set ylabel \"Tarefas\"\n"
+        << "set yrange [0:" << d1_top << "]\n"
         << "set xrange [-0.5:2.5]\n"
         << "set xtics (\"DISCARD\" 0, \"QUARANTINE\" 1, \"CORRECT\" 2)\n"
         << "plot $D1 using 1:2 with boxes notitle lc rgb \"#4472C4\"\n"
 
         << "set title \"Qualidade da deteccao\"\n"
         << "set ylabel \"Tarefas\"\n"
+        << "set yrange [0:" << d2_top << "]\n"
         << "set xrange [-0.5:3.5]\n"
         << "set xtics (\"Corrompidas\" 0, \"Detectadas\" 1, \"Falsos+\" 2, \"Perdidas\" 3)\n"
         << "plot $D2 using 1:2 with boxes notitle lc rgb \"#ED7D31\"\n"
