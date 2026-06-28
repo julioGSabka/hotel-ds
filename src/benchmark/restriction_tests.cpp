@@ -449,9 +449,9 @@ static void testeR9_processamento(const ConfigLoader& cfg, RestrictionChartData&
 /* Repete RUNS vezes para medias confiaveis.                      */
 /* ============================================================= */
 static void testeR12_latencia(const ConfigLoader& cfg, RestrictionChartData& cd) {
-    const int RUNS   = 5;    /* rodadas — 5 × 200 tarefas × 50 ms ≈ 2 min */
-    const int N      = 200;  /* tarefas originais por rodada */
-    const int LAT_MS = 50;   /* latencia de persistencia por conclusao (ms) */
+    const int RUNS   = 5;    /* rodadas — 5 × 100 tarefas × 30 ms ≈ 15-20 s */
+    const int N      = 100;  /* tarefas originais por rodada */
+    const int LAT_MS = 30;   /* latencia de persistencia por conclusao (ms) */
 
     RestrictionParams p; p.loadFromConfig(cfg);
     p.r12_db_latency_ms = LAT_MS;

@@ -77,7 +77,7 @@ void BenchmarkRunner::benchLookup(int n, int q, int runs,
 
     double sum_b_ht=0, sum_qy_ht=0, sum_rm_ht=0;
     double sum_b_ck=0, sum_qy_ck=0, sum_rm_ck=0;
-    double coll_ht=0, rehash_ck=0;
+    double coll_ht=0, kicks_ck=0;
 
     for (int r = 0; r < runs; r++) {
         /* hash_table (encadeamento) */
@@ -105,7 +105,7 @@ void BenchmarkRunner::benchLookup(int n, int q, int runs,
         t0 = Clock::now();
         for (int i = 0; i < n; i++) cuckoo_remove(ck, pool[i]->id);
         sum_rm_ck += ms_desde(t0);
-        rehash_ck = (n > 0) ? (double)cuckoo_kicks(ck) / n : 0.0;
+        kicks_ck = (n > 0) ? (double)cuckoo_kicks(ck) / n : 0.0;
         cuckoo_destroy(ck);
     }
 
@@ -119,14 +119,14 @@ void BenchmarkRunner::benchLookup(int n, int q, int runs,
     std::printf("    %-14s  insert=%7.3fms  remove=%7.3fms  query=%7.3fms  (%6.3fus/op)  mem=%6.1fKB  col/item=%.3f\n",
                 "hash_table:", avg_b_ht, avg_rm_ht, avg_qy_ht, us_ht, mem_ht, coll_ht);
     std::printf("    %-14s  insert=%7.3fms  remove=%7.3fms  query=%7.3fms  (%6.3fus/op)  mem=%6.1fKB  kicks/item=%.3f\n",
-                "cuckoo_hash:", avg_b_ck, avg_rm_ck, avg_qy_ck, us_ck, mem_ck, rehash_ck);
+                "cuckoo_hash:", avg_b_ck, avg_rm_ck, avg_qy_ck, us_ck, mem_ck, kicks_ck);
     if (ganho >= 1.0)
         std::printf("    >> cuckoo_hash %.2fx mais RAPIDO na consulta que hash_table\n", ganho);
     else
         std::printf("    >> hash_table %.2fx mais RAPIDO na consulta que cuckoo_hash\n", (us_ck > 0 ? us_ck / us_ht : 0.0));
 
     emite(out, "lookup", "hash_table",  "avancada", n, q, avg_b_ht, avg_rm_ht, avg_qy_ht, mem_ht, coll_ht);
-    emite(out, "lookup", "cuckoo_hash", "avancada", n, q, avg_b_ck, avg_rm_ck, avg_qy_ck, mem_ck, rehash_ck);
+    emite(out, "lookup", "cuckoo_hash", "avancada", n, q, avg_b_ck, avg_rm_ck, avg_qy_ck, mem_ck, kicks_ck);
 }
 
 /* ============================================================

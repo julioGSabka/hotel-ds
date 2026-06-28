@@ -19,12 +19,11 @@ extern "C" {
  *  enunciado exige (Secao 6); comparar estruturas de propositos
  *  diferentes anularia a pontuacao.
  *
- *  Os 5 pares medidos:
- *    lookup       : hash_table   vs cuckoo_hash      (busca por id)
- *    range        : avl_tree     vs linear_index     (consulta por faixa)
- *    connectivity : union_find   vs naive_components (conectividade)
- *    nearest      : kdtree       vs bruteforce_nn    (vizinho proximo)
- *    findmax      : heap         vs varredura linear (extrair maximo)
+ *  Os 4 pares medidos:
+ *    lookup       : hash_table   vs cuckoo_hash                    (busca por id)
+ *    range        : avl_tree vs skip_list vs linear_index          (consulta por faixa)
+ *    connectivity : union_find   vs naive_components               (conectividade)
+ *    nearest      : kdtree       vs bruteforce_nn                  (vizinho proximo)
  *
  *  Saida: uma linha por (par, estrutura, n), exportavel em CSV para
  *  gerar as curvas de escalabilidade (tempo vs n).
@@ -41,7 +40,7 @@ struct BenchmarkRow {
     double      query_ms;     /* tempo total das 'ops' consultas */
     double      query_us_op;  /* tempo medio por consulta (microssegundos) */
     double      memory_kb;    /* estimativa de uso de memoria (KB) */
-    double      collision_rate; /* colisoes/n (hash_table) ou rehashes (cuckoo); 0 p/ demais */
+    double      collision_rate; /* colisoes/n (hash_table) ou kicks/n (cuckoo); 0 p/ demais */
 };
 
 class BenchmarkRunner {

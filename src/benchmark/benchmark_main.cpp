@@ -108,8 +108,8 @@ int main(int argc, char** argv) {
     }
     sep();
     std::printf("  hash_table  usa encadeamento (chaining) — O(1) amortizado, menos memoria de controle.\n");
-    std::printf("  cuckoo_hash usa duas tabelas sem chain — O(1) worst-case para lookup, mais rehashes\n");
-    std::printf("  no insert quando a carga e alta.\n");
+    std::printf("  cuckoo_hash usa duas tabelas sem chain — O(1) worst-case para lookup, mais kicks\n");
+    std::printf("  (expulsoes) no insert quando a carga e alta.\n");
 
     /* --- 2. RANGE: avl_tree vs skip_list vs linear_index --- */
     std::printf("\n[RANGE] avl_tree vs skip_list vs linear_index — consulta por faixa de prioridade\n");

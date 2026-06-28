@@ -9,8 +9,8 @@
  *  chart_generator.hpp - gerador de graficos via gnuplot.
  *
  *  Produz PNGs em 'charts/' para:
- *    - 5 pares de benchmark: tempo (insert/query/remove) + us/op + referencia teorica
- *    - graficos cruzados: memoria e taxa de colisoes
+ *    - 4 pares de benchmark: tempo (insert/query/remove) + us/op + referencia teorica
+ *    - graficos cruzados: memoria (por par de comparacao) e colisoes/item
  *    - 5 restricoes: R2, R9, R12, R18, R21
  *
  *  Requer gnuplot no PATH (instalavel: pacman -S mingw-w64-ucrt-x86_64-gnuplot).

@@ -23,14 +23,15 @@ nunca é duplicada em C++.**
 
 ---
 
-## As 10 estruturas e seus pares de benchmark
+## As 10 estruturas e seus 4 pares de benchmark
 
 O benchmark compara estruturas que resolvem **o mesmo problema** — comparar
 estruturas de finalidades diferentes é metodologicamente inválido e foi evitado.
+O Heap binário está presente no núcleo (e no `core_demo`), mas não integra nenhum
+par de benchmark pois não há baseline de complexidade comparável de forma justa.
 
 | Par | Estrutura avançada | Baseline / comparação | Finalidade |
 |---|---|---|---|
-| `findmax` | **Heap binário** | varredura linear | Fila de prioridade por departamento |
 | `lookup` | **Cuckoo Hashing** | Hash Table (encadeamento) | Busca O(1) por id de tarefa |
 | `range` | **AVL Tree** + **Skip List** | Índice linear | Range query ordenada por (depto, prioridade) |
 | `connectivity` | **Union-Find (DSU)** | BFS ingênuo | Lineage de tarefas-pai → tarefa-filha |
@@ -104,7 +105,7 @@ prioridade do topo do heap, funcionários livres/ocupados e contadores globais.
 | `bench_<par>_tempo.png` | Insert + query + remove (ms × n) — todas as estruturas do par |
 | `bench_<par>_us_op.png` | µs/op medido vs curva teórica de referência (log-scale) |
 | `bench_memoria.png` | Uso de memória estimado de todas as estruturas no maior n |
-| `bench_colisoes.png` | Taxa de colisões (hash_table) e rehashes (cuckoo) × n |
+| `bench_colisoes.png` | Colisões por item inserido: chaining/n (hash_table) vs kicks/n (cuckoo) — eixo único |
 | `rest_r2.png` … `rest_r21.png` | Gráficos de cada teste de restrição |
 
 Instale gnuplot se ainda não tiver: `pacman -S mingw-w64-ucrt-x86_64-gnuplot`.
@@ -132,7 +133,7 @@ Instale gnuplot se ainda não tiver: `pacman -S mingw-w64-ucrt-x86_64-gnuplot`.
 - **`restriction_tests`** — 1 teste por categoria de restrição:
   - **R2 Memória** — teto da fila de pendentes por depto; mede tempo de espera na fila de overflow
   - **R9 Processamento** — multiplicador de carga no horário de pico; mede pico de fila
-  - **R12 Latência** — atraso artificial na leitura do banco de entrada
+  - **R12 Latência** — atraso artificial de persistência aplicado após cada conclusão de tarefa (simula gravação em BD lento)
   - **R18 Dados** — ~10 % de registros corrompidos + 3 estratégias de tratamento (DISCARD, QUARANTINE, CORRECT)
   - **R21 Algorítmica** — compara AVL, Skip List e índice linear para a mesma carga de range queries
 
