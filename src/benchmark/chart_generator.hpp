@@ -17,13 +17,18 @@
  * ============================================================= */
 
 struct RestrictionChartData {
-    /* R2 - Memoria */
-    long   r2_pico_sem_teto     = 0;
-    long   r2_admissoes_com_teto = 0;
-    double r2_espera_media      = 0.0;
-    double r2_espera_max        = 0.0;
-    int    r2_limite            = 0;
+    /* R2 - Memoria (multi-rodada, todos os departamentos) */
     int    r2_n                 = 0;
+    int    r2_limite            = 0;
+    int    r2_runs              = 0;
+    double r2_pico_sem_teto_avg = 0.0;   /* pico total medio (sem teto) */
+    double r2_pico_com_teto_avg = 0.0;   /* pico total medio (com teto) */
+    double r2_admissoes_avg     = 0.0;   /* admitidas via overflow (media/rodada) */
+    double r2_espera_media_avg  = 0.0;   /* espera media por tarefa (media das rodadas) */
+    double r2_espera_max_avg    = 0.0;   /* espera max por rodada (media) */
+    double r2_espera_max_abs    = 0.0;   /* espera max absoluta (pior rodada) */
+    double r2_pico_dept_sem[6]  = {};    /* pico medio por departamento — sem teto */
+    double r2_pico_dept_com[6]  = {};    /* pico medio por departamento — com teto */
 
     /* R9 - Processamento */
     long   r9_tarefas_base  = 0;

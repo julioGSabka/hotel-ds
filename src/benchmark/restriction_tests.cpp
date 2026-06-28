@@ -86,129 +86,192 @@ static SimResult runSim(AssignmentEngine& engine,
 
 /* ============================================================= */
 /* R2 - MEMORIA: fila de espera quando o heap esta cheio.         */
+/* Testa TODOS os 6 departamentos e repete RUNS vezes para obter  */
+/* medias confiaveis.                                             */
 /* ============================================================= */
 static void testeR2_memoria(const ConfigLoader& cfg, RestrictionChartData& cd) {
-    std::printf("\n========== R2 (MEMORIA): impacto da espera na fila limitada ==========\n");
-    const int N     = 2000;   /* tarefas do dataset */
-    const int LIMITE = 200;   /* teto do heap por depto */
-    /* Execucao: o unico depto tem 2 funcionarios; sem teto, todas as
-     * tarefas entram imediatamente no heap. Com teto, as excedentes
-     * ficam na fila de espera e so entram quando o heap abre espaco
-     * (funcionario conclui uma tarefa). O impacto e o ATRASO. */
-    std::mt19937 rng(7);
-    std::uniform_int_distribution<int> prioD(1, 5);
-    std::uniform_int_distribution<int> execD(10, 60); /* exec curto p/ o teste rodar rapido */
+    const int RUNS   = 10;    /* rodadas para medias confiaveis */
+    const int N      = 4000;  /* tarefas por rodada */
+    const int LIMITE = 200;   /* teto do heap por departamento */
 
-    /* Gerador de tarefas frescas: cada cenario precisa de copias proprias
-     * porque o engine adota a posse das Task* e as libera no destrutor. */
-    auto gerarTarefas = [&]() {
-        std::mt19937 r2(7);
-        std::uniform_int_distribution<int> p2(1, 5);
-        std::uniform_int_distribution<int> e2(10, 60);
+    static const char* DN[DEPT_COUNT] = {
+        "limpeza", "manutencao", "garagem", "lavanderia", "serv.quarto", "cozinha"
+    };
+
+    std::printf("\n========== R2 (MEMORIA): fila limitada — %d rodadas, todos os departamentos ==========\n", RUNS);
+    std::printf("Configuracao : %d tarefas/rodada | teto/depto = %d | 6 deptos com seus funcionarios\n",
+                N, LIMITE);
+    std::printf("Chegadas     : distribuidas uniformemente entre os 6 deptos (exec 30-120 s simulados)\n");
+    std::printf("Objetivo     : medir o impacto do teto na fila de overflow e no tempo de espera\n\n");
+
+    /* --- metricas de uma rodada --- */
+    struct RunMet {
+        long   pico_dept[DEPT_COUNT] = {};  /* pico de fila (heap+overflow) por depto */
+        long   pico_total            = 0;
+        long   adm                   = 0;   /* tarefas admitidas via fila de overflow */
+        double em                    = 0.0; /* espera media (s simulados) */
+        double emx                   = 0.0; /* espera maxima (s simulados) */
+    };
+
+    /* --- gerador de tarefas: mesma seed => mesma sequencia nos dois cenarios --- */
+    auto gerarTarefas = [&](unsigned seed) {
+        std::mt19937 rng(seed);
+        std::uniform_int_distribution<int> deptD(0, DEPT_COUNT - 1);
+        std::uniform_int_distribution<int> prioD(1, 5);
+        std::uniform_int_distribution<int> execD(30, 120);
         std::vector<Task*> v;
         v.reserve((size_t)N);
         for (int i = 0; i < N; i++) {
-            v.push_back(task_create(i, DEPT_LIMPEZA, p2(r2), e2(r2), (double)i));
+            Department d = (Department)deptD(rng);
+            v.push_back(task_create(i, d, prioD(rng), execD(rng), (double)i * 0.5));
         }
         return v;
     };
 
-    /* Loop de simulacao auxiliar: processa chegadas e conclusoes com drain. */
-    auto simComEspera = [&](int limite) -> std::pair<long, long> {
-        /* retorna (pico de fila, tarefas admitidas da espera) */
-        std::vector<Task*> tarefas = gerarTarefas(); /* copias proprias */
+    /* --- simula uma rodada completa --- */
+    auto runSim = [&](unsigned seed, int lim) -> RunMet {
         struct Ev { double time; int id; };
-        struct Cmp { bool operator()(const Ev& a, const Ev& b) { return a.time > b.time; } };
-        std::priority_queue<Ev, std::vector<Ev>, Cmp> conclusoes;
-        AssignmentEngine eng(cfg, N, N * 2);
-        if (limite > 0) eng.setMemoryLimit(limite);
+        struct CmpEv { bool operator()(const Ev& a, const Ev& b) { return a.time > b.time; } };
+        std::priority_queue<Ev, std::vector<Ev>, CmpEv> pq;
 
-        long pico = 0;
-        auto designar = [&](double agora) {
-            std::vector<int> ids = eng.assignAll();
-            for (int id : ids) {
-                Task* t = (Task*)hash_table_get(eng.taskIndex(), id);
-                if (t) conclusoes.push(Ev{agora + (double)t->exec_time_sec, id});
+        std::vector<Task*> tarefas = gerarTarefas(seed);
+        AssignmentEngine eng(cfg, N, N * 2);
+        if (lim > 0) eng.setMemoryLimit(lim);
+
+        RunMet m;
+
+        /* designa tarefas pendentes a funcionarios livres e agenda conclusoes */
+        auto designar = [&](double t) {
+            for (int id : eng.assignAll()) {
+                Task* tk = (Task*)hash_table_get(eng.taskIndex(), id);
+                if (tk) pq.push(Ev{t + (double)tk->exec_time_sec, id});
             }
         };
+
+        /* designa E drena overflow: assignAll abre espaco no heap,
+         * drainWaitQueues preenche com tarefas que estavam esperando */
+        auto processar = [&](double t) {
+            designar(t);
+            if (lim > 0) {
+                eng.drainWaitQueues(t);
+                designar(t); /* designa as recem-admitidas */
+            }
+        };
+
+        /* atualiza pico por departamento e total */
+        auto atualizaPico = [&]() {
+            long tot = 0;
+            for (int d = 0; d < DEPT_COUNT; d++) {
+                long fila = eng.pendingCount((Department)d)
+                          + (lim > 0 ? eng.waitingCountInDept((Department)d) : 0);
+                if (fila > m.pico_dept[d]) m.pico_dept[d] = fila;
+                tot += fila;
+            }
+            if (tot > m.pico_total) m.pico_total = tot;
+        };
+
         for (Task* chegada : tarefas) {
             double tA = chegada->created_at;
-            while (!conclusoes.empty() && conclusoes.top().time <= tA) {
-                Ev ev = conclusoes.top(); conclusoes.pop();
+            while (!pq.empty() && pq.top().time <= tA) {
+                Ev ev = pq.top(); pq.pop();
                 eng.completeTask(ev.id, ev.time);
-                eng.drainWaitQueues(ev.time); /* abre espaco -> admite da espera */
-                designar(ev.time);
+                processar(ev.time);
+                atualizaPico();
             }
             eng.submitTask(chegada, tA);
-            designar(tA);
-            long fila = eng.pendingCount(DEPT_LIMPEZA) + eng.waitingCount();
-            if (fila > pico) pico = fila;
+            processar(tA);
+            atualizaPico();
         }
-        while (!conclusoes.empty()) {
-            Ev ev = conclusoes.top(); conclusoes.pop();
+        while (!pq.empty()) {
+            Ev ev = pq.top(); pq.pop();
             eng.completeTask(ev.id, ev.time);
-            eng.drainWaitQueues(ev.time);
-            designar(ev.time);
+            processar(ev.time);
+            atualizaPico();
         }
-        return {pico, eng.waitAdmissions()};
+
+        m.adm = eng.waitAdmissions();
+        m.em  = eng.avgWaitTimeSec();
+        m.emx = eng.maxWaitTimeSec();
+        return m;
     };
 
-    /* Cenario A: sem teto — todas entram direto, tempo de espera = 0. */
-    cd.r2_n      = N;
-    cd.r2_limite = LIMITE;
-    auto [picoA, admA] = simComEspera(0);
-    cd.r2_pico_sem_teto = picoA;
+    /* --- coletar RUNS rodadas --- */
+    struct FR { RunMet sem; RunMet com; };
+    std::vector<FR> res((size_t)RUNS);
 
-    /* Cenario B: com teto — excedentes esperam na fila de overflow.
-     * Novo conjunto de tarefas (engine vai libera-las). */
-    {
-        std::vector<Task*> tarefasB = gerarTarefas();
-        struct Ev { double time; int id; };
-        struct Cmp { bool operator()(const Ev& a, const Ev& b) { return a.time > b.time; } };
-        std::priority_queue<Ev, std::vector<Ev>, Cmp> conclusoes;
-        AssignmentEngine eng(cfg, N, N * 2);
-        eng.setMemoryLimit(LIMITE);
+    std::printf("%-6s  %8s  %8s  %9s  %12s  %10s\n",
+                "Rodada", "PicoSem", "PicoCom", "Admitidas", "EspMedia(s)", "EspMax(s)");
+    std::printf("%s\n", std::string(62, '-').c_str());
 
-        auto designar = [&](double agora) {
-            std::vector<int> ids = eng.assignAll();
-            for (int id : ids) {
-                Task* t = (Task*)hash_table_get(eng.taskIndex(), id);
-                if (t) conclusoes.push(Ev{agora + (double)t->exec_time_sec, id});
-            }
-        };
-        for (Task* chegada : tarefasB) {
-            double tA = chegada->created_at;
-            while (!conclusoes.empty() && conclusoes.top().time <= tA) {
-                Ev ev = conclusoes.top(); conclusoes.pop();
-                eng.completeTask(ev.id, ev.time);
-                eng.drainWaitQueues(ev.time);
-                designar(ev.time);
-            }
-            eng.submitTask(chegada, tA);
-            designar(tA);
+    for (int r = 0; r < RUNS; r++) {
+        unsigned seed = (unsigned)(r * 173 + 7);
+        res[(size_t)r].sem = runSim(seed, 0);
+        res[(size_t)r].com = runSim(seed, LIMITE);
+        const FR& fr = res[(size_t)r];
+        std::printf("  %4d    %6ld    %6ld  %9ld  %12.1f  %10.1f\n",
+                    r + 1,
+                    fr.sem.pico_total, fr.com.pico_total,
+                    fr.com.adm, fr.com.em, fr.com.emx);
+    }
+
+    /* --- medias por departamento --- */
+    std::printf("\n--- Pico medio por departamento (%d rodadas) ---\n", RUNS);
+    std::printf("  %-14s  %10s  %10s  %10s\n",
+                "Departamento", "Sem teto", "Com teto", "Reducao");
+
+    for (int d = 0; d < DEPT_COUNT; d++) {
+        double avg_sem = 0, avg_com = 0;
+        for (const auto& fr : res) {
+            avg_sem += fr.sem.pico_dept[d];
+            avg_com += fr.com.pico_dept[d];
         }
-        while (!conclusoes.empty()) {
-            Ev ev = conclusoes.top(); conclusoes.pop();
-            eng.completeTask(ev.id, ev.time);
-            eng.drainWaitQueues(ev.time);
-            designar(ev.time);
-        }
-        cd.r2_admissoes_com_teto = eng.waitAdmissions();
-        cd.r2_espera_media       = eng.avgWaitTimeSec();
-        cd.r2_espera_max         = eng.maxWaitTimeSec();
+        avg_sem /= RUNS;
+        avg_com /= RUNS;
+        cd.r2_pico_dept_sem[d] = avg_sem;
+        cd.r2_pico_dept_com[d] = avg_com;
+        double red = (avg_sem > 0) ? 100.0 * (avg_sem - avg_com) / avg_sem : 0.0;
+        std::printf("  %-14s  %10.1f  %10.1f  %9.1f%%\n",
+                    DN[d], avg_sem, avg_com, red);
+    }
 
-        std::printf("Tarefas submetidas         : %d\n", N);
-        std::printf("Teto do heap por depto     : %d\n", LIMITE);
-        std::printf("Sem teto : pico de fila %ld  (nenhuma esperou)\n", picoA);
-        std::printf("Com teto : tarefas que passaram pela espera : %ld\n",
-                    eng.waitAdmissions());
-        std::printf("           espera media : %.1f s simulados\n",
-                    eng.avgWaitTimeSec());
-        std::printf("           espera maxima: %.1f s simulados\n",
-                    eng.maxWaitTimeSec());
-        std::printf("Efeito: limitar a memoria nao perde tarefas, mas introduz\n"
-                    "        atraso — quanto menor o teto, maior a espera media.\n");
-    } /* eng destruido aqui: libera todas as tarefasB */
+    /* --- resumo global --- */
+    double avg_pico_sem = 0, avg_pico_com = 0;
+    double avg_adm = 0, avg_em = 0, avg_emx = 0, max_emx = 0;
+    for (const auto& fr : res) {
+        avg_pico_sem += fr.sem.pico_total;
+        avg_pico_com += fr.com.pico_total;
+        avg_adm      += fr.com.adm;
+        avg_em       += fr.com.em;
+        avg_emx      += fr.com.emx;
+        if (fr.com.emx > max_emx) max_emx = fr.com.emx;
+    }
+    avg_pico_sem /= RUNS;
+    avg_pico_com /= RUNS;
+    avg_adm      /= RUNS;
+    avg_em       /= RUNS;
+    avg_emx      /= RUNS;
+
+    cd.r2_n                 = N;
+    cd.r2_limite            = LIMITE;
+    cd.r2_runs              = RUNS;
+    cd.r2_pico_sem_teto_avg = avg_pico_sem;
+    cd.r2_pico_com_teto_avg = avg_pico_com;
+    cd.r2_admissoes_avg     = avg_adm;
+    cd.r2_espera_media_avg  = avg_em;
+    cd.r2_espera_max_avg    = avg_emx;
+    cd.r2_espera_max_abs    = max_emx;
+
+    std::printf("\n--- Resumo do sistema (%d rodadas, medias) ---\n", RUNS);
+    std::printf("Pico total sem teto      : %.1f tarefas pendentes (soma dos deptos)\n", avg_pico_sem);
+    std::printf("Pico total com teto      : %.1f tarefas (heap + fila de overflow)\n",   avg_pico_com);
+    std::printf("Via fila de overflow     : %.1f tarefas/rodada (%.1f%% do total)\n",
+                avg_adm, 100.0 * avg_adm / N);
+    std::printf("Espera media por tarefa  : %.1f s simulados\n", avg_em);
+    std::printf("Espera max (media runs)  : %.1f s simulados\n", avg_emx);
+    std::printf("Espera max (absoluta)    : %.1f s simulados\n", max_emx);
+    std::printf("Conclusao: teto de %d/depto nao perde tarefas — cada excedente\n"
+                "           aguarda em media %.1f s antes de entrar no sistema.\n",
+                LIMITE, avg_em);
 }
 
 /* ============================================================= */

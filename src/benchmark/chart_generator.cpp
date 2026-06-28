@@ -356,38 +356,62 @@ void ChartGenerator::generateBenchmarkCharts(const std::vector<BenchmarkRow>& ro
  * ============================================================ */
 
 void ChartGenerator::chartR2(const RestrictionChartData& d) const {
+    static const char* DN[6] = {
+        "limpeza","manutencao","garagem","lavanderia","serv.quarto","cozinha"
+    };
+
     std::ostringstream oss;
-    oss << "$D1 << EOD\n"
-        << "0 " << d.r2_pico_sem_teto << "\n"
-        << "1 " << d.r2_admissoes_com_teto << "\n"
-        << "EOD\n"
-        << "$D2 << EOD\n"
-        << "0 " << d.r2_espera_media << "\n"
-        << "1 " << d.r2_espera_max << "\n"
-        << "EOD\n"
-        << "set terminal png size 880,520 enhanced font \"Arial,10\"\n"
+
+    /* bloco de dados: pico medio por departamento (sem teto vs com teto) */
+    oss << "$DEPT << EOD\n";
+    for (int i = 0; i < 6; i++) {
+        oss << "\"" << DN[i] << "\" "
+            << d.r2_pico_dept_sem[i] << " " << d.r2_pico_dept_com[i] << "\n";
+    }
+    oss << "EOD\n";
+
+    /* bloco de dados: espera media, max-media e max-absoluta */
+    oss << "$ESP << EOD\n"
+        << "\"Esp.Media\" "   << d.r2_espera_media_avg << "\n"
+        << "\"Max.Media\" "   << d.r2_espera_max_avg   << "\n"
+        << "\"Max.Abs\" "     << d.r2_espera_max_abs   << "\n"
+        << "EOD\n";
+
+    oss << "set terminal png size 1200,520 enhanced font \"Arial,10\"\n"
         << "set output \"" << p("rest_r2.png") << "\"\n"
         << "set style data histogram\n"
         << "set style histogram clustered gap 1\n"
         << "set style fill solid 0.75 border -1\n"
-        << "set boxwidth 0.6\n"
-        << "set grid ytics\n"
+        << "set boxwidth 0.9\n"
+        << "set grid ytics\n";
+
+    oss << "set multiplot title \"R2 - Memoria: Fila de Espera Limitada"
+        << " (teto=" << d.r2_limite
+        << ", N=" << d.r2_n
+        << ", " << d.r2_runs << " rodadas)\"\n";
+
+    /* painel esquerdo (mais largo): pico por departamento */
+    oss << "set size 0.62,1.0\n"
+        << "set origin 0.0,0.0\n"
+        << "set title \"Pico de fila por departamento (media de "
+        << d.r2_runs << " rodadas)\"\n"
+        << "set ylabel \"Tarefas na fila (heap + overflow)\"\n"
+        << "set key top right font \",9\"\n"
+        << "set xtics rotate by -20 font \",9\"\n"
+        << "plot $DEPT using 2:xticlabels(1) title \"Sem teto\" lc rgb \"#4472C4\", \\\n"
+        << "     $DEPT using 3 title \"Com teto (heap+overflow)\" lc rgb \"#ED7D31\"\n";
+
+    /* painel direito: tempo de espera no overflow */
+    oss << "set size 0.38,1.0\n"
+        << "set origin 0.62,0.0\n"
+        << "set title \"Tempo em fila de overflow (s simulados)\"\n"
+        << "set ylabel \"Segundos simulados\"\n"
         << "set key off\n"
-        << "set multiplot layout 1,2 title \"R2 - Memoria: Fila de Espera (teto="
-        << d.r2_limite << ", N=" << d.r2_n << ")\"\n"
+        << "set xtics rotate by -15 font \",9\"\n"
+        << "set style histogram clustered gap 2\n"
+        << "plot $ESP using 2:xticlabels(1) notitle lc rgb \"#70AD47\"\n";
 
-        << "set title \"Tarefas na fila\"\n"
-        << "set ylabel \"Contagem\"\n"
-        << "set xrange [-0.5:1.5]\n"
-        << "set xtics (\"Pico sem teto\" 0, \"Admitidas c/teto\" 1)\n"
-        << "plot $D1 using 1:2 with boxes notitle lc rgb \"#4472C4\"\n"
-
-        << "set title \"Espera por tarefa (s simulados)\"\n"
-        << "set ylabel \"Segundos\"\n"
-        << "set xrange [-0.5:1.5]\n"
-        << "set xtics (\"Media\" 0, \"Maxima\" 1)\n"
-        << "plot $D2 using 1:2 with boxes notitle lc rgb \"#ED7D31\"\n"
-        << "unset multiplot\n";
+    oss << "unset multiplot\n";
 
     gnuplot(oss.str());
     std::printf("  [chart] rest_r2.png\n");

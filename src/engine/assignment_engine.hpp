@@ -96,6 +96,9 @@ public:
 
     /* Metricas da fila de espera (R2). */
     int    waitingCount()    const;           /* tarefas ainda em espera agora */
+    int    waitingCountInDept(Department d) const {
+        return (d >= 0 && d < DEPT_COUNT) ? (int)waitQueues_[d].size() : 0;
+    }
     long   waitAdmissions()  const;
     double avgWaitTimeSec()  const;
     double maxWaitTimeSec()  const;
