@@ -35,7 +35,8 @@ Task* cuckoo_get(const CuckooHash* c, int id);    /* NULL se ausente */
 int   cuckoo_remove(CuckooHash* c, int id);       /* 1 se removeu, 0 se ausente */
 
 int   cuckoo_size(const CuckooHash* c);
-long  cuckoo_rehashes(const CuckooHash* c);        /* metrica */
+long  cuckoo_rehashes(const CuckooHash* c);        /* reconstrois de tabela */
+long  cuckoo_kicks(const CuckooHash* c);           /* expulsoes (colisoes) de insercao */
 
 #ifdef __cplusplus
 }

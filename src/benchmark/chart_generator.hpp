@@ -65,12 +65,24 @@ struct RestrictionChartData {
     int r18_falsos_pos      = 0;
     int r18_perdidas        = 0;
 
-    /* R21 - Algoritmica */
-    double r21_avl_ms    = 0.0;
-    double r21_skip_ms   = 0.0;
-    double r21_linear_ms = 0.0;
-    int    r21_n         = 0;
-    int    r21_q         = 0;
+    /* R21 - Algoritmica (multi-rodada) */
+    int    r21_n             = 0;
+    int    r21_q             = 0;
+    int    r21_runs          = 0;
+    double r21_avl_ms        = 0.0;   /* media das rodadas */
+    double r21_skip_ms       = 0.0;   /* media das rodadas */
+    double r21_linear_ms     = 0.0;   /* media das rodadas */
+    double r21_avl_ms_min    = 0.0;
+    double r21_avl_ms_max    = 0.0;
+    double r21_avl_ms_std    = 0.0;
+    double r21_skip_ms_min   = 0.0;
+    double r21_skip_ms_max   = 0.0;
+    double r21_skip_ms_std   = 0.0;
+    double r21_lin_ms_min    = 0.0;
+    double r21_lin_ms_max    = 0.0;
+    double r21_lin_ms_std    = 0.0;
+    double r21_ratio_sl_avg  = 0.0;   /* media de skip_ms/avl_ms por rodada */
+    double r21_ratio_lin_avg = 0.0;   /* media de lin_ms/avl_ms por rodada */
 };
 
 class ChartGenerator {
