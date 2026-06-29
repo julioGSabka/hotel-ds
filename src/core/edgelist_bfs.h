@@ -1,8 +1,8 @@
-#ifndef HOTEL_NAIVE_COMPONENTS_H
-#define HOTEL_NAIVE_COMPONENTS_H
+#ifndef HOTEL_EDGE_LIST_BFS_H
+#define HOTEL_EDGE_LIST_BFS_H
 
 /* =============================================================
- *  naive_components.h - baseline INGENUO do Union-Find (Secao 6).
+ *  edgelist_bfs.h - baseline INGENUO do Union-Find (Secao 6).
  *
  *  Guarda a lista de arestas (pares unidos) e, a CADA consulta de
  *  conectividade ou contagem de componentes, refaz uma BFS "do zero"
@@ -17,17 +17,17 @@
 extern "C" {
 #endif
 
-typedef struct NaiveComponents NaiveComponents;
+typedef struct EdgeListBFS EdgeListBFS;
 
-NaiveComponents* nc_create(int n);
-void             nc_destroy(NaiveComponents* nc);
+EdgeListBFS* nc_create(int n);
+void             nc_destroy(EdgeListBFS* nc);
 
-void nc_add_edge(NaiveComponents* nc, int a, int b);   /* registra a aresta */
-int  nc_connected(NaiveComponents* nc, int a, int b);  /* BFS a cada chamada */
-int  nc_count(NaiveComponents* nc);                    /* componentes via BFS */
+void nc_add_edge(EdgeListBFS* nc, int a, int b);   /* registra a aresta */
+int  nc_connected(EdgeListBFS* nc, int a, int b);  /* BFS a cada chamada */
+int  nc_count(EdgeListBFS* nc);                    /* componentes via BFS */
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* HOTEL_NAIVE_COMPONENTS_H */
+#endif /* HOTEL_EDGE_LIST_BFS_H */

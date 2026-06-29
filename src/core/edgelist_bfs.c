@@ -1,11 +1,11 @@
-#include "naive_components.h"
+#include "edgelist_bfs.h"
 #include <stdlib.h>
 #include <string.h>
 
 /* Armazena apenas a lista de arestas; o grafo de adjacencia e a BFS
  * sao reconstruidos a cada consulta - exatamente o custo que queremos
  * evidenciar contra o Union-Find. */
-struct NaiveComponents {
+struct EdgeListBFS {
     int  n;
     int* edge_a;
     int* edge_b;
@@ -13,11 +13,11 @@ struct NaiveComponents {
     int  cap_edges;
 };
 
-NaiveComponents* nc_create(int n) {
+EdgeListBFS* nc_create(int n) {
     if (n < 1) {
         n = 1;
     }
-    NaiveComponents* nc = (NaiveComponents*)malloc(sizeof(NaiveComponents));
+    EdgeListBFS* nc = (EdgeListBFS*)malloc(sizeof(EdgeListBFS));
     if (nc == NULL) {
         return NULL;
     }
@@ -35,7 +35,7 @@ NaiveComponents* nc_create(int n) {
     return nc;
 }
 
-void nc_destroy(NaiveComponents* nc) {
+void nc_destroy(EdgeListBFS* nc) {
     if (nc == NULL) {
         return;
     }
@@ -44,7 +44,7 @@ void nc_destroy(NaiveComponents* nc) {
     free(nc);
 }
 
-void nc_add_edge(NaiveComponents* nc, int a, int b) {
+void nc_add_edge(EdgeListBFS* nc, int a, int b) {
     if (nc == NULL || a < 0 || b < 0 || a >= nc->n || b >= nc->n) {
         return;
     }
@@ -69,7 +69,7 @@ void nc_add_edge(NaiveComponents* nc, int a, int b) {
 /* BFS a partir de 'start' marcando todos os alcancaveis em visited[].
  * Reconstroi a vizinhanca varrendo a lista de arestas (sem montar lista
  * de adjacencia persistente - de proposito, e o baseline ingenuo). */
-static void bfs(const NaiveComponents* nc, int start, int* visited) {
+static void bfs(const EdgeListBFS* nc, int start, int* visited) {
     int* fila = (int*)malloc(sizeof(int) * (size_t)nc->n);
     if (fila == NULL) {
         return;
@@ -92,7 +92,7 @@ static void bfs(const NaiveComponents* nc, int start, int* visited) {
     free(fila);
 }
 
-int nc_connected(NaiveComponents* nc, int a, int b) {
+int nc_connected(EdgeListBFS* nc, int a, int b) {
     if (nc == NULL || a < 0 || b < 0 || a >= nc->n || b >= nc->n) {
         return 0;
     }
@@ -109,7 +109,7 @@ int nc_connected(NaiveComponents* nc, int a, int b) {
     return res ? 1 : 0;
 }
 
-int nc_count(NaiveComponents* nc) {
+int nc_count(EdgeListBFS* nc) {
     if (nc == NULL) {
         return 0;
     }

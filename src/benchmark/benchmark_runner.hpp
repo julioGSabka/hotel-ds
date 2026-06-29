@@ -22,7 +22,7 @@ extern "C" {
  *  Os 4 pares medidos:
  *    lookup       : hash_table   vs cuckoo_hash                    (busca por id)
  *    range        : avl_tree vs skip_list vs linear_index          (consulta por faixa)
- *    connectivity : union_find   vs naive_components               (conectividade)
+ *    connectivity : union_find   vs edgelist_bfs                   (conectividade)
  *    nearest      : kdtree       vs bruteforce_nn                  (vizinho proximo)
  *
  *  Saida: uma linha por (par, estrutura, n), exportavel em CSV para

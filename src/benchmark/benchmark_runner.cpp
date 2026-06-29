@@ -14,7 +14,7 @@ extern "C" {
 #include "../core/skip_list.h"
 #include "../core/linear_index.h"
 #include "../core/union_find.h"
-#include "../core/naive_components.h"
+#include "../core/edgelist_bfs.h"
 #include "../core/kdtree.h"
 #include "../core/bruteforce_nn.h"
 }
@@ -215,7 +215,7 @@ void BenchmarkRunner::benchRange(int n, int q, int runs,
 }
 
 /* ============================================================
- * CONNECTIVITY: union_find vs naive_components
+ * CONNECTIVITY: union_find vs edgelist_bfs
  * Arestas aleatorias, consultas de conectividade.
  * ============================================================ */
 void BenchmarkRunner::benchConnectivity(int n, int q, int runs,
@@ -245,8 +245,8 @@ void BenchmarkRunner::benchConnectivity(int n, int q, int runs,
         sum_qy_uf += ms_desde(t0);
         uf_destroy(uf);
 
-        /* naive_components: BFS a cada consulta -> O(n+m) por query */
-        NaiveComponents* nc = nc_create(n);
+        /* edgelist_bfs: BFS a cada consulta -> O(n+m) por query */
+        EdgeListBFS* nc = nc_create(n);
         t0 = Clock::now();
         for (int i = 0; i < numArestas; i++) nc_add_edge(nc, ea[i], eb[i]);
         sum_b_nc += ms_desde(t0);
@@ -266,11 +266,11 @@ void BenchmarkRunner::benchConnectivity(int n, int q, int runs,
     std::printf("    %-18s  insert=%7.3fms  query=%7.3fms  (%7.4fus/op)  mem=%6.1fKB\n",
                 "union_find:",      avg_b_uf, avg_qy_uf, us_uf, mem_uf);
     std::printf("    %-18s  insert=%7.3fms  query=%7.3fms  (%7.4fus/op)  mem=%6.1fKB\n",
-                "naive_components:", avg_b_nc, avg_qy_nc, us_nc, mem_nc);
+                "edgelist_bfs:", avg_b_nc, avg_qy_nc, us_nc, mem_nc);
     std::printf("    >> union_find %.1fx mais RAPIDO na consulta (BFS vs O(alfa(n)))\n", ganho);
 
     emite(out, "connectivity", "UnionFind",       "avancada", n, q, avg_b_uf, 0.0, avg_qy_uf, mem_uf, 0.0);
-    emite(out, "connectivity", "NaiveComponents", "ingenua",  n, q, avg_b_nc, 0.0, avg_qy_nc, mem_nc, 0.0);
+    emite(out, "connectivity", "EdgeListBFS", "ingenua",  n, q, avg_b_nc, 0.0, avg_qy_nc, mem_nc, 0.0);
 }
 
 /* ============================================================

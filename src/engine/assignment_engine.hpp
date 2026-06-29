@@ -20,7 +20,7 @@ extern "C" {
 #include "../core/avl_tree.h"
 #include "../core/linear_index.h"
 #include "../core/union_find.h"
-#include "../core/naive_components.h"
+#include "../core/edgelist_bfs.h"
 #include "../core/kdtree.h"
 #include "../core/bruteforce_nn.h"
 #include "../core/skip_list.h"
@@ -41,7 +41,7 @@ extern "C" {
  *   - LinearIndex: baseline ingenuo da AVL (restricao R21), mantido em
  *     paralelo para comparacao justa.
  *   - UnionFind: lineage (cadeias de tarefa-pai -> tarefa-filha).
- *   - NaiveComponents: baseline ingenuo do union-find.
+ *   - EdgeListBFS: baseline ingenuo do union-find.
  *   - KDTree + BruteForceNN: indice 2D historico (tempo x prioridade)
  *     para deteccao de tarefas atipicas (operacao analitica 3).
  *
@@ -125,7 +125,7 @@ public:
     SkipList*        skipListIndex() const { return sl_; }
     KDTree*          clusterIndex() const { return kd_; }
     UnionFind*       lineage()      const { return uf_; }
-    NaiveComponents* naiveIndex()   const { return naive_; }
+    EdgeListBFS*     edgelistIndex()   const { return edgelist_; }
 
     int pendingCount(Department d) const { return heap_size(heaps_[d]); }
     int totalPending() const;
@@ -157,7 +157,7 @@ private:
     SkipList*        sl_;
     LinearIndex*     linear_;
     UnionFind*       uf_;
-    NaiveComponents* naive_;
+    EdgeListBFS*     edgelist_;
     KDTree*          kd_;
     BruteForceNN*    bf_;
 

@@ -12,7 +12,7 @@
  *  Otimizacoes classicas implementadas: uniao por rank + compressao de
  *  caminho, dando complexidade quase-constante (inverso de Ackermann).
  *
- *  Par de comparacao (Secao 6): naive_components, que responde a MESMA
+ *  Par de comparacao (Secao 6): edgelist_bfs, que responde a MESMA
  *  pergunta de conectividade refazendo uma BFS a cada consulta.
  * ============================================================= */
 

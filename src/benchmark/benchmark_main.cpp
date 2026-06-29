@@ -55,7 +55,7 @@ int main(int argc, char** argv) {
     std::printf("  Pares comparados:\n");
     std::printf("    lookup       : hash_table   vs cuckoo_hash      (busca O(1))\n");
     std::printf("    range        : avl_tree vs skip_list vs linear   (faixa O(log n) vs O(n))\n");
-    std::printf("    connectivity : union_find   vs naive_components  (conectividade)\n");
+    std::printf("    connectivity : union_find   vs edgelist_bfs  (conectividade)\n");
     std::printf("    nearest      : kdtree       vs bruteforce_nn     (vizinho proximo)\n");
     std::printf("  Tamanhos      : ");
     for (int s : sizes) std::printf("%d ", s);
@@ -144,15 +144,15 @@ int main(int argc, char** argv) {
     std::printf("  skip_list   lista probabilistica - O(log n) esperado, mesma complexidade que AVL.\n");
     std::printf("  linear_index varredura total do array - O(n) independente do numero de resultados.\n");
 
-    /* --- 3. CONNECTIVITY: union_find vs naive_components --- */
-    std::printf("\n[CONNECTIVITY] union_find vs naive_components - deteccao de componentes conexos\n");
+    /* --- 3. CONNECTIVITY: union_find vs edgelist_bfs --- */
+    std::printf("\n[CONNECTIVITY] union_find vs edgelist_bfs - deteccao de componentes conexos\n");
     sep();
     std::printf("%-7s  %-20s  %10s  %10s  %9s  %9s\n",
                 "n", "estrutura", "insert(ms)", "query(ms)", "us/op", "mem(KB)");
     sep();
     for (int sz : sizes) {
         auto& v = g["connectivity"][sz];
-        for (const char* s : {"UnionFind", "NaiveComponents"}) {
+        for (const char* s : {"UnionFind", "EdgeListBFS"}) {
             const auto* r = buscar(v, s);
             if (!r) continue;
             std::printf("%-7d  %-20s  %10.3f  %10.3f  %9.4f  %9.1f\n",
@@ -161,14 +161,14 @@ int main(int argc, char** argv) {
                         r->query_us_op, r->memory_kb);
         }
         const auto* uf = buscar(v, "UnionFind");
-        const auto* nc = buscar(v, "NaiveComponents");
+        const auto* nc = buscar(v, "EdgeListBFS");
         if (uf && nc && uf->query_us_op > 0)
             std::printf("%-7d  >> union_find %.1fx mais rapido na consulta\n",
                         sz, nc->query_us_op / uf->query_us_op);
     }
     sep();
     std::printf("  union_find      path compression + union by rank - O(alfa(n)) ≈ O(1) por operacao.\n");
-    std::printf("  naive_components BFS completo a cada consulta - O(n+m) por query.\n");
+    std::printf("  edgelist_bfs BFS completo a cada consulta - O(n+m) por query.\n");
 
     /* --- 4. NEAREST: kdtree vs bruteforce_nn --- */
     std::printf("\n[NEAREST] kdtree vs bruteforce_nn - vizinho mais proximo em 2D\n");

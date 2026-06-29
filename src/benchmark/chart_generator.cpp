@@ -37,7 +37,7 @@ struct StructsAtN {
 static const std::map<std::string, std::vector<std::string>> PAIR_STRUCTS = {
     {"lookup",       {"HashTable",  "CuckooHash"}},
     {"range",        {"AVLTree",    "SkipList",    "LinearIndex"}},
-    {"connectivity", {"UnionFind",  "NaiveComponents"}},
+    {"connectivity", {"UnionFind",  "EdgeListBFS"}},
     {"nearest",      {"KDTree",     "BruteforceNN"}},
 };
 
@@ -205,7 +205,7 @@ void ChartGenerator::chartTempo(const std::string& pair,
         subtitulo = "AVLTree vs SkipList vs LinearIndex  |  faixa prio 3-5";
     } else if (pair == "connectivity") {
         titulo    = "CONNECTIVITY: Tempo de Consulta de Conectividade";
-        subtitulo = "UnionFind O(alfa(n)) vs NaiveComponents O(n+m)";
+        subtitulo = "UnionFind O(alfa(n)) vs EdgeListBFS O(n+m)";
     } else {
         titulo    = "NEAREST: Tempo de Consulta Vizinho Mais Proximo";
         subtitulo = "KDTree O(sqrt n) vs BruteforceNN O(n)";
@@ -311,7 +311,7 @@ void ChartGenerator::chartMicros(const std::string& pair,
     std::string titulo;
     if      (pair == "lookup")       titulo = "LOOKUP: us/consulta + curva teorica  (HashTable vs CuckooHash)";
     else if (pair == "range")        titulo = "RANGE: us/consulta + curva teorica  (AVLTree vs SkipList vs LinearIndex)";
-    else if (pair == "connectivity") titulo = "CONNECTIVITY: us/consulta + curva teorica  (UnionFind vs NaiveComponents)";
+    else if (pair == "connectivity") titulo = "CONNECTIVITY: us/consulta + curva teorica  (UnionFind vs EdgeListBFS)";
     else                             titulo = "NEAREST: us/consulta + curva teorica  (KTree vs BruteforceNN)";
 
     /* xrange ajustado ao intervalo real dos dados (evita eixo de 0 a 100000). */
@@ -352,9 +352,9 @@ void ChartGenerator::chartMicros(const std::string& pair,
  * com uma cor propria.
  *
  * Ordem e cores:
- *   LOOKUP      (hash_table, cuckoo_hash)   : azul     #4472C4
+ *   LOOKUP      (hash_table, cuckoo_hash)    : azul     #4472C4
  *   RANGE       (avl_tree, skip_list, linear): verde    #70AD47
- *   CONNECTIVITY(union_find, naive_comp)     : laranja  #ED7D31
+ *   CONNECTIVITY(union_find, edgelist_bfs)   : laranja  #ED7D31
  *   NEAREST     (kdtree, bruteforce_nn)      : roxo     #7030A0
  * ============================================================ */
 void ChartGenerator::chartMemoria(const std::vector<BenchmarkRow>& rows) const {
@@ -378,7 +378,7 @@ void ChartGenerator::chartMemoria(const std::vector<BenchmarkRow>& rows) const {
         {"SkipList",        "#70AD47", "RANGE"},
         {"LinearIndex",     "#70AD47", "RANGE"},
         {"UnionFind",       "#ED7D31", "CONNECTIVITY"},
-        {"NaiveComponents", "#ED7D31", "CONNECTIVITY"},
+        {"EdgeListBFS", "#ED7D31", "CONNECTIVITY"},
         {"KDTree",            "#7030A0", "NEAREST"},
         {"BruteForceNN",    "#7030A0", "NEAREST"},
     };

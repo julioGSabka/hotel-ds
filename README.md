@@ -2,8 +2,6 @@
 
 Trabalho da disciplina de Estrutura de Dados. Simula o fluxo contínuo de tarefas de um hotel (limpeza, manutenção, garagem, lavanderia, serviço de quarto, cozinha), designando-as a funcionários por prioridade, gerando tarefas-filhas em cadeia e medindo o desempenho de **10 estruturas de dados** sob condições de restrição.
 
-> O documento [`CONTEXTO_PROJETO.md`](CONTEXTO_PROJETO.md) traz todas as decisões de arquitetura e a justificativa de cada estrutura. **Leia-o antes de mexer no código.**
-
 ---
 
 ## Arquitetura em duas camadas
@@ -25,7 +23,7 @@ O benchmark compara estruturas que resolvem o mesmo problema. O Heap binário es
 |---|---|---|
 | `lookup` | Cuckoo Hashing e Hash Table | Busca de tarefa por ID
 | `range` | AVL Tree, Skip List e LinearIndex | Consulta por Intervalos de Prioridade|
-| `connectivity` | UnionFind e NaiveComponents | Monitoramento de relações entre tarefas pai e filha |
+| `connectivity` | UnionFind e EdgeListBFS | Monitoramento de relações entre tarefas pai e filha |
 | `nearest` | KD-Tree e BruteForceNN | Busca de tarefas mais semelhantes por prioridade e tempo de execução |
 
 **Estruturas da ementa:** Heap, AVL Tree, Hash Table.  
@@ -101,7 +99,7 @@ Instale gnuplot se ainda não tiver: `pacman -S mingw-w64-ucrt-x86_64-gnuplot`.
   1. Estatística por departamento (média, desvio, moda de prioridade)
   2. Previsão de chegadas (média móvel de 7 dias)
   3. Detecção de outliers
-Por fim ainda avalia a operação de busca no historico (por meio da Arvore AVL e SkipList) e a analise de cadeias de atrefas-filhas (Por meio de UnionFind e NaiveComponents)
+Por fim ainda avalia a operação de busca no historico (por meio da Arvore AVL e SkipList) e a analise de cadeias de atrefas-filhas (Por meio de UnionFind e EdgeListBFS)
 
 - **`benchmark`** - Realiza testes de benchmark de cada par de estruturas de dados de acordo com suas funções no sistema, em diferentes volumes de tarefas. Avalia as funções de inserção, busca e remoção de cada uma, além do peso computacional, gerando graficos para analise um arquivo de dados em `data/benchmark_results.csv`. Usa como métricas: tempo (ms), µs/op, memória estimada (KB), taxa de colisões, complexidade assintótica real vs teórica.
 
@@ -153,4 +151,5 @@ O arquivo [`config/hotel_stress.cfg`](config/hotel_stress.cfg) representa um cen
 
 ## Uso de IA generativa
 
-Conforme o enunciado, o apoio de IA limitou-se à **codificação**; o relatório técnico é escrito sem IA. Os prompts e o link das conversas estão registrados em `CONTEXTO_PROJETO.md`, Seção 14.
+> Conforme o enunciado, o apoio de IA limitou-se à codificação; o relatório técnico é escrito sem IA. Os prompts e o link das conversas estão registrados em [`CONTEXTO_PROJETO.md`](CONTEXTO_PROJETO.md).
+

@@ -35,7 +35,7 @@ extern "C" {
 #include "core/avl_tree.h"
 #include "core/skip_list.h"
 #include "core/union_find.h"
-#include "core/naive_components.h"
+#include "core/edgelist_bfs.h"
 }
 
 /* Evento de conclusao agendado: "a tarefa 'id' termina em 'time'". */
@@ -286,11 +286,11 @@ int main(int argc, char** argv) {
 
     /* --- Lineage de tarefas: Union-Find vs componentes ingenuos ---
      * O Union-Find rastreia em tempo quase-constante a qual "familia"
-     * cada tarefa pertence. A NaiveComponents responde a mesma pergunta
+     * cada tarefa pertence. A EdgeListBFS responde a mesma pergunta
      * refazendo uma BFS a cada consulta (baseline O(V+E)).
      * Aqui mostramos: quantas cadeias foram formadas, qual a maior, e
      * confirmamos que os dois indices concordam no numero de componentes. */
-    std::printf("\n--- Lineage de tarefas (Union-Find vs NaiveComponents) ---\n");
+    std::printf("\n--- Lineage de tarefas (Union-Find vs EdgeListBFS) ---\n");
     {
         int total = engine.originalCount() + engine.spawnedCount();
         UnionFind* uf = engine.lineage();
@@ -307,7 +307,7 @@ int main(int argc, char** argv) {
         }
 
         int uf_comps = uf_count(uf);
-        int nc_comps = nc_count(engine.naiveIndex());   /* BFS do zero */
+        int nc_comps = nc_count(engine.edgelistIndex());   /* BFS do zero */
 
         std::printf("Total de tarefas (orig + filhas) : %d\n", total);
         std::printf("Componentes (UF)                 : %d\n", uf_comps);

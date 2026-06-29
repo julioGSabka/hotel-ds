@@ -6,7 +6,7 @@
 AssignmentEngine::AssignmentEngine(const ConfigLoader& cfg,
                                    int originalTaskCount, int capacity)
     : hash_(nullptr), cuckoo_(nullptr), avl_(nullptr), sl_(nullptr),
-      linear_(nullptr), uf_(nullptr), naive_(nullptr), kd_(nullptr), bf_(nullptr),
+      linear_(nullptr), uf_(nullptr), edgelist_(nullptr), kd_(nullptr), bf_(nullptr),
       original_count_(originalTaskCount),
       capacity_(capacity),
       next_child_id_(originalTaskCount),
@@ -30,15 +30,15 @@ AssignmentEngine::AssignmentEngine(const ConfigLoader& cfg,
 
     /* Indices dimensionados pela capacidade total de tarefas. O nº de
      * buckets do hash usa ~capacity para manter fator de carga baixo. */
-    hash_   = hash_table_create(capacity_ > 8 ? capacity_ : 8);
-    cuckoo_ = cuckoo_create(capacity_ > 8 ? capacity_ : 8);
-    avl_    = avl_create();
-    sl_     = skiplist_create();
-    linear_ = linear_create(capacity_ > 8 ? capacity_ : 8);
-    uf_     = uf_create(capacity_);
-    naive_  = nc_create(capacity_);
-    kd_     = kdtree_create();
-    bf_     = bfnn_create(capacity_ > 8 ? capacity_ : 8);
+    hash_      = hash_table_create(capacity_ > 8 ? capacity_ : 8);
+    cuckoo_    = cuckoo_create(capacity_ > 8 ? capacity_ : 8);
+    avl_       = avl_create();
+    sl_        = skiplist_create();
+    linear_    = linear_create(capacity_ > 8 ? capacity_ : 8);
+    uf_        = uf_create(capacity_);
+    edgelist_  = nc_create(capacity_);
+    kd_        = kdtree_create();
+    bf_        = bfnn_create(capacity_ > 8 ? capacity_ : 8);
 
     spawn_.loadFromConfig(cfg);
 
@@ -76,7 +76,7 @@ AssignmentEngine::~AssignmentEngine() {
     skiplist_destroy(sl_);
     linear_destroy(linear_);
     uf_destroy(uf_);
-    nc_destroy(naive_);
+    nc_destroy(edgelist_);
     kdtree_destroy(kd_);
     bfnn_destroy(bf_);
 }
@@ -224,7 +224,7 @@ void AssignmentEngine::completeTask(int id, double completionTime,
             submitTask(filha);
             /* Registra a relacao pai->filha nas duas estruturas de lineage. */
             uf_union(uf_, t->id, filha->id);
-            nc_add_edge(naive_, t->id, filha->id);
+            nc_add_edge(edgelist_, t->id, filha->id);
             if (spawnedOut != nullptr) {
                 spawnedOut->push_back(filha->id);
             }

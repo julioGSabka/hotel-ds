@@ -10,7 +10,7 @@
  *      src/core/common.c src/core/task.c src/core/employee.c \
  *      src/core/heap.c src/core/hash_table.c src/core/cuckoo_hash.c \
  *      src/core/avl_tree.c src/core/skip_list.c src/core/linear_index.c \
- *      src/core/union_find.c src/core/naive_components.c \
+ *      src/core/union_find.c src/core/edgelist_bfs.c \
  *      src/core/kdtree.c src/core/bruteforce_nn.c \
  *      tests/core_demo.c -o tests/core_demo -lm
  * ============================================================= */
@@ -29,7 +29,7 @@
 #include "../src/core/skip_list.h"
 #include "../src/core/linear_index.h"
 #include "../src/core/union_find.h"
-#include "../src/core/naive_components.h"
+#include "../src/core/edgelist_bfs.h"
 #include "../src/core/kdtree.h"
 #include "../src/core/bruteforce_nn.h"
 
@@ -296,7 +296,7 @@ static void teste_union_find(void) {
 
     const int N = 50;
     UnionFind* uf = uf_create(N);
-    NaiveComponents* nc = nc_create(N);
+    EdgeListBFS* nc = nc_create(N);
 
     /* cria 'correntes': 0-1-2, 10-11, 20-21-22-23 */
     int pares[][2] = { {0,1},{1,2}, {10,11}, {20,21},{21,22},{22,23} };
