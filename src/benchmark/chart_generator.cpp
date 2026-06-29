@@ -35,10 +35,10 @@ struct StructsAtN {
 
 /* Estruturas de cada par (ordem: avancada, [extra], ingenua). */
 static const std::map<std::string, std::vector<std::string>> PAIR_STRUCTS = {
-    {"lookup",       {"hash_table",  "cuckoo_hash"}},
-    {"range",        {"avl_tree",    "skip_list",    "linear_index"}},
-    {"connectivity", {"union_find",  "naive_components"}},
-    {"nearest",      {"kdtree",      "bruteforce_nn"}},
+    {"lookup",       {"HashTable",  "CuckooHash"}},
+    {"range",        {"AVLTree",    "SkipList",    "LinearIndex"}},
+    {"connectivity", {"UnionFind",  "NaiveComponents"}},
+    {"nearest",      {"KDTree",     "BruteforceNN"}},
 };
 
 /* Complexidade teorica por estrutura (mesmo indice que PAIR_STRUCTS).
@@ -199,16 +199,16 @@ void ChartGenerator::chartTempo(const std::string& pair,
     std::string titulo, subtitulo;
     if (pair == "lookup") {
         titulo    = "LOOKUP: Insercao, Consulta e Remocao por ID";
-        subtitulo = "hash_table (chaining) vs cuckoo_hash (deslocamento)";
+        subtitulo = "HashTable (chaining) vs CuckooHash (deslocamento)";
     } else if (pair == "range") {
         titulo    = "RANGE: Insercao, Consulta por Faixa e Remocao";
-        subtitulo = "avl_tree vs skip_list vs linear_index  |  faixa prio 3-5";
+        subtitulo = "AVLTree vs SkipList vs LinearIndex  |  faixa prio 3-5";
     } else if (pair == "connectivity") {
         titulo    = "CONNECTIVITY: Tempo de Consulta de Conectividade";
-        subtitulo = "union_find O(alfa(n)) vs naive_components O(n+m)";
+        subtitulo = "UnionFind O(alfa(n)) vs NaiveComponents O(n+m)";
     } else {
         titulo    = "NEAREST: Tempo de Consulta Vizinho Mais Proximo";
-        subtitulo = "kdtree O(sqrt n) vs bruteforce_nn O(n)";
+        subtitulo = "KDTree O(sqrt n) vs BruteforceNN O(n)";
     }
 
     /* --- cabecalho gnuplot --- */
@@ -309,10 +309,10 @@ void ChartGenerator::chartMicros(const std::string& pair,
     oss << "EOD\n";
 
     std::string titulo;
-    if      (pair == "lookup")       titulo = "LOOKUP: us/consulta + curva teorica  (hash_table vs cuckoo_hash)";
-    else if (pair == "range")        titulo = "RANGE: us/consulta + curva teorica  (avl vs skip vs linear)";
-    else if (pair == "connectivity") titulo = "CONNECTIVITY: us/consulta + curva teorica  (union_find vs naive)";
-    else                             titulo = "NEAREST: us/consulta + curva teorica  (kdtree vs bruteforce)";
+    if      (pair == "lookup")       titulo = "LOOKUP: us/consulta + curva teorica  (HashTable vs CuckooHash)";
+    else if (pair == "range")        titulo = "RANGE: us/consulta + curva teorica  (AVLTree vs SkipList vs LinearIndex)";
+    else if (pair == "connectivity") titulo = "CONNECTIVITY: us/consulta + curva teorica  (UnionFind vs NaiveComponents)";
+    else                             titulo = "NEAREST: us/consulta + curva teorica  (KTree vs BruteforceNN)";
 
     /* xrange ajustado ao intervalo real dos dados (evita eixo de 0 a 100000). */
     oss << "set terminal png size 1000,500 enhanced font \"Arial,10\"\n"
@@ -372,15 +372,15 @@ void ChartGenerator::chartMemoria(const std::vector<BenchmarkRow>& rows) const {
     /* Ordem fixa por par de comparacao. */
     struct Entry { std::string name; const char* color; const char* pair_label; };
     static const Entry ORDER[] = {
-        {"hash_table",       "#4472C4", "LOOKUP"},
-        {"cuckoo_hash",      "#4472C4", "LOOKUP"},
-        {"avl_tree",         "#70AD47", "RANGE"},
-        {"skip_list",        "#70AD47", "RANGE"},
-        {"linear_index",     "#70AD47", "RANGE"},
-        {"union_find",       "#ED7D31", "CONNECTIVITY"},
-        {"naive_components", "#ED7D31", "CONNECTIVITY"},
-        {"kdtree",           "#7030A0", "NEAREST"},
-        {"bruteforce_nn",    "#7030A0", "NEAREST"},
+        {"HashTable",       "#4472C4", "LOOKUP"},
+        {"CuckooHash",      "#4472C4", "LOOKUP"},
+        {"AVLTree",         "#70AD47", "RANGE"},
+        {"SkipList",        "#70AD47", "RANGE"},
+        {"LinearIndex",     "#70AD47", "RANGE"},
+        {"UnionFind",       "#ED7D31", "CONNECTIVITY"},
+        {"NaiveComponents", "#ED7D31", "CONNECTIVITY"},
+        {"KDTree",            "#7030A0", "NEAREST"},
+        {"BruteForceNN",    "#7030A0", "NEAREST"},
     };
     static const int N_ORDER = (int)(sizeof(ORDER)/sizeof(ORDER[0]));
 
@@ -407,7 +407,7 @@ void ChartGenerator::chartMemoria(const std::vector<BenchmarkRow>& rows) const {
     oss << "set terminal png size 1020,540 enhanced font \"Arial,10\"\n"
         << "set output \"" << p("bench_memoria.png") << "\"\n"
         << "set title \"Uso de Memoria Estimado por Estrutura (n=" << maxN << ")\\n"
-        << "{/*0.8 Cores: azul=lookup | verde=range | laranja=connectivity | roxo=nearest}\"\n"
+        << "{/*0.8 Cores: Azul=lookup | Verde=range | Laranja=connectivity | Roxo=nearest}\"\n"
         << "set ylabel \"Memoria estimada (KB)\"\n"
         << "set style data boxes\n"
         << "set style fill solid 0.80 border -1\n"
@@ -445,8 +445,8 @@ void ChartGenerator::chartColisoes(const std::vector<BenchmarkRow>& rows) const 
     std::map<int, std::pair<double,double>> byN;
     for (const auto& r : rows) {
         if (r.pair != "lookup") continue;
-        if (r.structure == "hash_table")  byN[r.n].first  = r.collision_rate;
-        if (r.structure == "cuckoo_hash") byN[r.n].second = r.collision_rate;
+        if (r.structure == "HashTable")  byN[r.n].first  = r.collision_rate;
+        if (r.structure == "CuckooHash") byN[r.n].second = r.collision_rate;
     }
     if (byN.empty()) return;
 
@@ -461,17 +461,17 @@ void ChartGenerator::chartColisoes(const std::vector<BenchmarkRow>& rows) const 
 
     oss << "set terminal png size 960,500 enhanced font \"Arial,10\"\n"
         << "set output \"" << p("bench_colisoes.png") << "\"\n"
-        << "set title \"Colisoes por item inserido: hash_table vs cuckoo_hash\\n"
-        << "{/*0.8 hash_table: colisoes de encadeamento / n  |  cuckoo_hash: expulsoes (kicks) / n}\"\n"
+        << "set title \"Colisoes por item inserido: HashTable vs CuckooHash\\n"
+        << "{/*0.8 HashTable: Colisoes de encadeamento / n  |  CuckooHash: Expulsoes (kicks) / n}\"\n"
         << "set xlabel \"n (tamanho do dataset)\"\n"
-        << "set ylabel \"Colisoes / item\"\n"
+        << "set ylabel \"Colisoes / Item\"\n"
         << "set xrange [" << (int)(minN * 0.75) << ":" << (int)(maxN * 1.30) << "]\n"
         << "set yrange [0:*]\n"
         << "set grid\n"
         << "set key outside right center font \",9\" spacing 1.5 samplen 3\n"
         << "set style data linespoints\n"
-        << "plot $D using 1:2 title \"hash_table  (chaining / n)\" lw 2.5 pt 7 lc rgb \"#4472C4\", \\\n"
-        << "     $D using 1:3 title \"cuckoo_hash (kicks / n)\"     lw 2.5 pt 9 lc rgb \"#ED7D31\" dt 4\n";
+        << "plot $D using 1:2 title \"HashTable  (chaining / n)\" lw 2.5 pt 7 lc rgb \"#4472C4\", \\\n"
+        << "     $D using 1:3 title \"CuckooHash (kicks / n)\"     lw 2.5 pt 9 lc rgb \"#ED7D31\" dt 4\n";
 
     gnuplot(oss.str());
     std::printf("  [chart] bench_colisoes.png\n");

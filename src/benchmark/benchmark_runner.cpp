@@ -125,8 +125,8 @@ void BenchmarkRunner::benchLookup(int n, int q, int runs,
     else
         std::printf("    >> hash_table %.2fx mais RAPIDO na consulta que cuckoo_hash\n", (us_ck > 0 ? us_ck / us_ht : 0.0));
 
-    emite(out, "lookup", "hash_table",  "avancada", n, q, avg_b_ht, avg_rm_ht, avg_qy_ht, mem_ht, coll_ht);
-    emite(out, "lookup", "cuckoo_hash", "avancada", n, q, avg_b_ck, avg_rm_ck, avg_qy_ck, mem_ck, kicks_ck);
+    emite(out, "lookup", "HashTable",  "avancada", n, q, avg_b_ht, avg_rm_ht, avg_qy_ht, mem_ht, coll_ht);
+    emite(out, "lookup", "CuckooHash", "avancada", n, q, avg_b_ck, avg_rm_ck, avg_qy_ck, mem_ck, kicks_ck);
 }
 
 /* ============================================================
@@ -209,9 +209,9 @@ void BenchmarkRunner::benchRange(int n, int q, int runs,
     if (g_avl_sl >= 1.0) std::printf("; avl %.2fx mais rapido que skip\n", g_avl_sl);
     else                  std::printf("; skip %.2fx mais rapido que avl\n", (us_avl > 0 ? us_sl / us_avl : 0.0));
 
-    emite(out, "range", "avl_tree",     "avancada", n, q, avg_b_avl, avg_rm_avl, avg_qy_avl, mem_avl, 0.0);
-    emite(out, "range", "skip_list",    "avancada", n, q, avg_b_sl,  avg_rm_sl,  avg_qy_sl,  mem_sl,  0.0);
-    emite(out, "range", "linear_index", "ingenua",  n, q, avg_b_lin, avg_rm_lin, avg_qy_lin, mem_lin, 0.0);
+    emite(out, "range", "AVLTree",     "avancada", n, q, avg_b_avl, avg_rm_avl, avg_qy_avl, mem_avl, 0.0);
+    emite(out, "range", "SkipList",    "avancada", n, q, avg_b_sl,  avg_rm_sl,  avg_qy_sl,  mem_sl,  0.0);
+    emite(out, "range", "LinearIndex", "ingenua",  n, q, avg_b_lin, avg_rm_lin, avg_qy_lin, mem_lin, 0.0);
 }
 
 /* ============================================================
@@ -269,8 +269,8 @@ void BenchmarkRunner::benchConnectivity(int n, int q, int runs,
                 "naive_components:", avg_b_nc, avg_qy_nc, us_nc, mem_nc);
     std::printf("    >> union_find %.1fx mais RAPIDO na consulta (BFS vs O(alfa(n)))\n", ganho);
 
-    emite(out, "connectivity", "union_find",       "avancada", n, q, avg_b_uf, 0.0, avg_qy_uf, mem_uf, 0.0);
-    emite(out, "connectivity", "naive_components", "ingenua",  n, q, avg_b_nc, 0.0, avg_qy_nc, mem_nc, 0.0);
+    emite(out, "connectivity", "UnionFind",       "avancada", n, q, avg_b_uf, 0.0, avg_qy_uf, mem_uf, 0.0);
+    emite(out, "connectivity", "NaiveComponents", "ingenua",  n, q, avg_b_nc, 0.0, avg_qy_nc, mem_nc, 0.0);
 }
 
 /* ============================================================
@@ -326,8 +326,8 @@ void BenchmarkRunner::benchNearest(int n, int q, int runs,
                 "bruteforce_nn:", avg_b_bf, avg_qy_bf, us_bf, mem_bf);
     std::printf("    >> kdtree %.2fx mais RAPIDO na consulta que forca bruta\n", ganho);
 
-    emite(out, "nearest", "kdtree",       "avancada", n, q, avg_b_kd, 0.0, avg_qy_kd, mem_kd, 0.0);
-    emite(out, "nearest", "bruteforce_nn","ingenua",  n, q, avg_b_bf, 0.0, avg_qy_bf, mem_bf, 0.0);
+    emite(out, "nearest", "KDTree",       "avancada", n, q, avg_b_kd, 0.0, avg_qy_kd, mem_kd, 0.0);
+    emite(out, "nearest", "BruteForceNN","ingenua",  n, q, avg_b_bf, 0.0, avg_qy_bf, mem_bf, 0.0);
 }
 
 /* ============================================================

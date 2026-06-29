@@ -99,10 +99,9 @@ static void testeR2_memoria(const ConfigLoader& cfg, RestrictionChartData& cd) {
         "limpeza", "manutencao", "garagem", "lavanderia", "serv.quarto", "cozinha"
     };
 
-    std::printf("\n========== R2 (MEMORIA): fila limitada — %d rodadas, todos os departamentos ==========\n", RUNS);
-    std::printf("Configuracao : %d tarefas/rodada | teto/depto = %d | 6 deptos com seus funcionarios\n",
-                N, LIMITE);
-    std::printf("Chegadas     : distribuidas uniformemente entre os 6 deptos (exec 30-120 s simulados)\n");
+    std::printf("\n========== R2 (MEMORIA): fila limitada - %d rodadas, todos os departamentos ==========\n", RUNS);
+    std::printf("Configuracao : %d tarefas/rodada | teto/depto = %d | 6 deptos com seus funcionarios\n", N, LIMITE);
+    std::printf("Chegadas     : distribuidas uniformemente entre os 6 deptos (exec 30-120s simulados)\n");
     std::printf("Objetivo     : medir o impacto do teto na fila de overflow e no tempo de espera\n\n");
 
     /* --- metricas de uma rodada --- */
@@ -270,7 +269,7 @@ static void testeR2_memoria(const ConfigLoader& cfg, RestrictionChartData& cd) {
     std::printf("Espera media por tarefa  : %.1f s simulados\n", avg_em);
     std::printf("Espera max (media runs)  : %.1f s simulados\n", avg_emx);
     std::printf("Espera max (absoluta)    : %.1f s simulados\n", max_emx);
-    std::printf("Conclusao: teto de %d/depto nao perde tarefas — cada excedente\n"
+    std::printf("Conclusao: teto de %d/depto nao perde tarefas - cada excedente\n"
                 "           aguarda em media %.1f s antes de entrar no sistema.\n",
                 LIMITE, avg_em);
 }
@@ -583,7 +582,7 @@ static void testeR12_latencia(const ConfigLoader& cfg, RestrictionChartData& cd)
     std::printf("Overhead esperado        : %.0f ms  (%.0f conclusoes x %d ms)\n",
                 avg_exp, avg_comp, LAT_MS);
     double desvio_g = precisao_g - 100.0; /* > 0 = overhead maior que o esperado */
-    std::printf("Overhead real/esperado   : %.2f%%  (+%.1f%% acima do esperado — "
+    std::printf("Overhead real/esperado   : %.2f%%  (+%.1f%% acima do esperado - "
                 "resolucao do sleep do SO adiciona latencia extra)\n",
                 precisao_g, desvio_g);
     std::printf("Throughput sem latencia  : %.1f conclusoes/s\n", avg_comp / (avg_sem / 1000.0));

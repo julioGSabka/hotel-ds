@@ -5,3 +5,6 @@ tests/*.exe
 data/benchmark_results.csv
 charts/*.png
 *.zip
+*.ai
+CONTEXTO_PROJETO.md
+CONTEXTO_SESSAO.md
