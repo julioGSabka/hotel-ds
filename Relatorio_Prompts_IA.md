@@ -11,7 +11,7 @@
 ## 1. Concepção e base do projeto
 
 **[2026-06-20]**
-> Com base no contexto.md do projeto desenvolva seguindo as instruçoes, de forma clara, código pode ser em portugues, para soar mais natural, devido a ser um projeto de aprendizado para estrutura de dados,
+> Com base no [`CONTEXTO_PROJETO.md`](CONTEXTO_PROJETO.md) do projeto desenvolva seguindo as instruçoes, de forma clara, código pode ser em portugues, para soar mais natural, devido a ser um projeto de aprendizado para estrutura de dados,
 
 **[2026-06-20]** — sobre a interface
 > Vamos trabalhar na GUI, pensei melhor e quero que voce a desenvolva da forma mais simples possivel, contendo o necessario, para facilitar a apresnetação e escrita do relatorio. Pode mudar ate as ferramentas planejadas para desenvolve-la (sem fugir de c ou c++)
