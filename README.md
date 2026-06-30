@@ -151,5 +151,5 @@ O arquivo [`config/hotel_stress.cfg`](config/hotel_stress.cfg) representa um cen
 
 ## Uso de IA generativa
 
-> Conforme o enunciado, o apoio de IA limitou-se à codificação; o relatório técnico é escrito sem IA. Os prompts e o link das conversas estão registrados em [`CONTEXTO_PROJETO.md`](CONTEXTO_PROJETO.md).
+> Conforme o enunciado, o apoio de IA limitou-se à codificação; o relatório técnico é escrito sem IA. Os prompts e o link das conversas estão registrados em [`Relatorio_Prompts_IA.md`](Relatorio_Prompts_IA.md).
 
